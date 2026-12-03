@@ -436,6 +436,10 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 		"other_multiplier": fmt.Sprintf("%.4f", otherMultiplier),
 	})
 	RecalculateTaskQuota(ctx, task, actualQuota, reason, clamp)
+	// A task settled by tokens counts against the channel's token windows just
+	// like a synchronous request, so a channel limit covers every path that
+	// spends its tokens.
+	model.AddChannelTokenUsage(task.ChannelId, int64(totalTokens))
 	return true
 }
 

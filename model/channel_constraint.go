@@ -43,7 +43,23 @@ func filterCandidateIDs(ids []int, modelName string, filters []dto.ChannelFilter
 	if len(ids) == 0 {
 		return ids, ""
 	}
+	// A channel that used up a token window is dropped before the per-kind
+	// filters so it is never chosen, which is what makes an exhausted channel
+	// unavailable for the rest of the window. No filter kind attributes this
+	// exclusion: the caller reports it as an unavailable channel.
 	kept = ids
+	quotaFiltered := make([]int, 0, len(kept))
+	for _, id := range kept {
+		channel, exists := channelsIDM[id]
+		if exceeded, _ := ChannelExceedsTokenLimit(channel); exists && exceeded {
+			continue
+		}
+		quotaFiltered = append(quotaFiltered, id)
+	}
+	if len(kept) > 0 && len(quotaFiltered) == 0 {
+		return quotaFiltered, ""
+	}
+	kept = quotaFiltered
 	for _, kind := range filterEvalOrder {
 		kindFilters := filtersByKind(filters, kind)
 		if len(kindFilters) == 0 {

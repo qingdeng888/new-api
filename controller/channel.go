@@ -583,6 +583,24 @@ func normalizePluginConfig(channel *model.Channel, plugin *jsplugin.LoadedPlugin
 }
 
 // validateChannel 通用的渠道校验函数
+// validateChannelTokenLimits rejects a negative token limit. A zero limit means
+// the window is off, so clearing a field is how an administrator lifts it.
+func validateChannelTokenLimits(channel *model.Channel) error {
+	for _, limit := range []struct {
+		name  string
+		value int64
+	}{
+		{"day", channel.TokenLimitDay},
+		{"week", channel.TokenLimitWeek},
+		{"month", channel.TokenLimitMonth},
+	} {
+		if limit.value < 0 {
+			return common.NewMessage("Token limit for the {{window}} window cannot be negative", map[string]any{"window": limit.name})
+		}
+	}
+	return nil
+}
+
 func validateChannel(channel *model.Channel, isAdd bool) error {
 	if channel == nil {
 		return fmt.Errorf("channel cannot be empty")
@@ -591,6 +609,9 @@ func validateChannel(channel *model.Channel, isAdd bool) error {
 	// 校验 channel settings
 	if err := channel.ValidateSettings(); err != nil {
 		return common.NewMessage("Invalid channel settings format: {{error}}", map[string]any{"error": err.Error()})
+	}
+	if err := validateChannelTokenLimits(channel); err != nil {
+		return err
 	}
 	if channel.Type == constant.ChannelTypeTaskPlugin {
 		pluginKey := strings.TrimSpace(channel.GetSetting().TaskPluginKey)
@@ -1452,6 +1473,17 @@ func UpdateChannel(c *gin.Context) {
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	// Lifting a limit takes effect on the next request rather than at the next
+	// window, so the counters the window was measured against are cleared. An
+	// unchanged limit keeps its counter: editing any other field must not hand
+	// the channel a fresh allowance.
+	if originChannel.TokenLimitDay > 0 && channel.TokenLimitDay == 0 ||
+		originChannel.TokenLimitWeek > 0 && channel.TokenLimitWeek == 0 ||
+		originChannel.TokenLimitMonth > 0 && channel.TokenLimitMonth == 0 {
+		if err := model.ResetChannelTokenWindow(channel.Id); err != nil {
+			common.SysLog(common.LogText("failed to reset channel token window: channel_id=%d, error=%v", channel.Id, err.Error()))
+		}
 	}
 	model.InitChannelCache()
 	if proxyChanged {

@@ -45,7 +45,20 @@ type Channel struct {
 	Models             string  `json:"models"`
 	Group              string  `json:"group" gorm:"type:varchar(64);default:'default'"`
 	UsedQuota          int64   `json:"used_quota" gorm:"bigint;default:0"`
-	ModelMapping       *string `json:"model_mapping" gorm:"type:text"`
+	// Token usage limits, counted in tokens and reset on the Beijing calendar
+	// day, week (Monday) and month. A zero limit means the window is unset.
+	// The counters and their window stamps are stored beside the limits so a
+	// restart resumes the same window instead of starting a fresh allowance.
+	TokenLimitDay    int64   `json:"token_limit_day" gorm:"bigint;default:0"`
+	TokenLimitWeek   int64   `json:"token_limit_week" gorm:"bigint;default:0"`
+	TokenLimitMonth  int64   `json:"token_limit_month" gorm:"bigint;default:0"`
+	TokenUsedDay     int64   `json:"token_used_day" gorm:"bigint;default:0"`
+	TokenUsedWeek    int64   `json:"token_used_week" gorm:"bigint;default:0"`
+	TokenUsedMonth   int64   `json:"token_used_month" gorm:"bigint;default:0"`
+	TokenWindowDay   string  `json:"token_window_day" gorm:"type:varchar(10);default:''"`
+	TokenWindowWeek  string  `json:"token_window_week" gorm:"type:varchar(12);default:''"`
+	TokenWindowMonth string  `json:"token_window_month" gorm:"type:varchar(7);default:''"`
+	ModelMapping     *string `json:"model_mapping" gorm:"type:text"`
 	//MaxInputTokens     *int    `json:"max_input_tokens" gorm:"default:0"`
 	StatusCodeMapping *string `json:"status_code_mapping" gorm:"type:varchar(1024);default:''"`
 	Priority          *int64  `json:"priority" gorm:"bigint;default:0"`

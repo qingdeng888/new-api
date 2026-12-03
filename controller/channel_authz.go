@@ -89,6 +89,12 @@ var channelReadOnlyFields = map[string]struct{}{
 	"balance_updated_time": {},
 	"used_quota":           {},
 	"balance_detail":       {},
+	"token_used_day":       {},
+	"token_used_week":      {},
+	"token_used_month":     {},
+	"token_window_day":     {},
+	"token_window_week":    {},
+	"token_window_month":   {},
 }
 
 func clearChannelReadOnlyFields(channel *PatchChannel, requestData map[string]any) {
@@ -112,6 +118,29 @@ func clearChannelReadOnlyFields(channel *PatchChannel, requestData map[string]an
 	}
 	if _, ok := requestData["balance_detail"]; ok {
 		channel.BalanceDetail = nil
+	}
+	// The counters are written by the relay as it settles usage; a client edit
+	// must not be able to reset a window by sending values for them.
+	if _, ok := requestData["token_used_day"]; ok {
+		channel.TokenUsedDay = 0
+		channel.TokenWindowDay = ""
+	}
+	if _, ok := requestData["token_used_week"]; ok {
+		channel.TokenUsedWeek = 0
+		channel.TokenWindowWeek = ""
+	}
+	if _, ok := requestData["token_used_month"]; ok {
+		channel.TokenUsedMonth = 0
+		channel.TokenWindowMonth = ""
+	}
+	if _, ok := requestData["token_window_day"]; ok {
+		channel.TokenWindowDay = ""
+	}
+	if _, ok := requestData["token_window_week"]; ok {
+		channel.TokenWindowWeek = ""
+	}
+	if _, ok := requestData["token_window_month"]; ok {
+		channel.TokenWindowMonth = ""
 	}
 }
 
@@ -137,4 +166,9 @@ var channelNonSensitiveFields = map[string]struct{}{
 	"remark":              {},
 	"channel_info":        {},
 	"multi_key_mode":      {},
+	// Token usage limits are routing configuration an administrator sets; the
+	// counters they are measured against are read-only and listed below.
+	"token_limit_day":   {},
+	"token_limit_week":  {},
+	"token_limit_month": {},
 }

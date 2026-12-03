@@ -32,10 +32,17 @@ RUN go build -pgo="$(go list -m -f '{{.Dir}}' github.com/MoeForge/moejs)/default
 
 FROM debian:bookworm-slim@sha256:f06537653ac770703bc45b4b113475bd402f451e85223f0f2837acbf89ab020a
 
+# The gateway bills and limits usage by calendar windows that must follow
+# Beijing time regardless of the host, so the zone is pinned in the image
+# instead of relying on the TZ environment variable a deployment may omit.
+ENV TZ=Asia/Shanghai
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata libasan8 wget \
     && rm -rf /var/lib/apt/lists/* \
-    && update-ca-certificates
+    && update-ca-certificates \
+    && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
+    && echo $TZ > /etc/timezone
 
 COPY --from=builder2 /build/new-api /
 COPY LICENSE NOTICE THIRD-PARTY-LICENSES.md /licenses/

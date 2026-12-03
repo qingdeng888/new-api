@@ -42,6 +42,10 @@ func InitChannelCache() {
 	DB.Find(&channels)
 	for _, channel := range channels {
 		newChannelId2channel[channel.Id] = channel
+		// Load the token counters together with the row so selection can answer
+		// an over-limit check without reading the database, and a window that
+		// ended while the process was down is rolled over before it is used.
+		SeedChannelTokenUsage(channel)
 		if channel.Type == constant.ChannelTypeAdvancedCustom {
 			if config := channel.GetOtherSettings().AdvancedCustom; config != nil {
 				newChannel2advancedCustomConfig[channel.Id] = config

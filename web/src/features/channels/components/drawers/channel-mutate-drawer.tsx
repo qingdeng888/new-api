@@ -238,6 +238,7 @@ import {
   ModelMappingEditor,
   type ModelMappingDraftRequest,
 } from '../model-mapping-editor'
+import { ChannelTokenLimitFields } from '../channel-token-limit-fields'
 import { ModelRedirectPanel } from '../model-redirect-panel'
 import { PluginChannelRoutes } from '../plugin-channel-routes'
 import { ResponsesWebSocketSetting } from '../responses-websocket-setting'
@@ -2489,6 +2490,18 @@ export function ChannelMutateDrawer({
           </FormItem>
         )}
       />
+
+      <div className='space-y-3'>
+        <div className='space-y-0.5'>
+          <FormLabel>{t('Token usage limits')}</FormLabel>
+          <FormDescription>
+            {t(
+              'Cap how many tokens this channel may serve per window. The channel is skipped once a window is used up and returns when the window resets.'
+            )}
+          </FormDescription>
+        </div>
+        <ChannelTokenLimitFields form={form} disabled={sensitiveLocked} />
+      </div>
     </div>
   )
 
