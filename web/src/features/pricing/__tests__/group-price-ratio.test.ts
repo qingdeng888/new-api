@@ -28,6 +28,8 @@ import {
   componentForBillingKey,
   formatDynamicUnitPrice,
 } from '../lib/dynamic-price'
+import { formatPrice, formatRequestPrice } from '../lib/price'
+import type { PricingModel } from '../types'
 
 const translate = (key: string) => key
 
@@ -118,5 +120,79 @@ describe('parseGroupPriceRatios', () => {
     expect(parseGroupPriceRatios({})).toBeUndefined()
     expect(parseGroupPriceRatios(null)).toBeUndefined()
     expect(parseGroupPriceRatios({ input: -2 })).toBeUndefined()
+  })
+})
+
+// The model square's ordinary ratio models price through formatPrice, which is
+// a different path from the dynamic one and used to apply the total multiplier
+// to every component.
+describe('formatPrice applies the component multiplier', () => {
+  const baseModel = {
+    model_name: 'gpt-4o',
+    quota_type: 0,
+    model_ratio: 1,
+    completion_ratio: 2,
+    cache_ratio: 0.5,
+    enable_groups: ['vip'],
+    group_ratio: { vip: 2 },
+    group_price_ratio: {
+      vip: { input: 1, completion: 3, cache_read: 0.5 },
+    },
+  } as unknown as PricingModel
+
+  // Same model with one flat multiplier, used to express the expected price.
+  const flat = (ratio: number) =>
+    ({
+      ...baseModel,
+      group_ratio: { vip: ratio },
+      group_price_ratio: undefined,
+    }) as unknown as PricingModel
+
+  test('input uses its own multiplier rather than the total', () => {
+    expect(formatPrice(baseModel, 'input', 'M', false, 1, 1, 'vip')).toBe(
+      formatPrice(flat(1), 'input', 'M', false, 1, 1, 'vip')
+    )
+  })
+
+  test('completion uses its own multiplier', () => {
+    expect(formatPrice(baseModel, 'output', 'M', false, 1, 1, 'vip')).toBe(
+      formatPrice(flat(3), 'output', 'M', false, 1, 1, 'vip')
+    )
+  })
+
+  test('cache read uses its own multiplier', () => {
+    expect(formatPrice(baseModel, 'cache', 'M', false, 1, 1, 'vip')).toBe(
+      formatPrice(flat(0.5), 'cache', 'M', false, 1, 1, 'vip')
+    )
+  })
+
+  // Without a selected group the square compares across groups, where a
+  // per-component refinement has no single meaning.
+  test('keeps the total multiplier when no group is selected', () => {
+    expect(formatPrice(baseModel, 'input', 'M', false, 1, 1, undefined)).toBe(
+      formatPrice(flat(2), 'input', 'M', false, 1, 1, undefined)
+    )
+  })
+})
+
+describe('formatRequestPrice uses the per-call multiplier', () => {
+  const requestModel = {
+    model_name: 'fixed-model',
+    quota_type: 1,
+    model_price: 0.02,
+    enable_groups: ['vip'],
+    group_ratio: { vip: 2 },
+    group_price_ratio: { vip: { per_call: 5 } },
+  } as unknown as PricingModel
+
+  test('applies the per-call multiplier', () => {
+    const flat = {
+      ...requestModel,
+      group_ratio: { vip: 5 },
+      group_price_ratio: undefined,
+    } as unknown as PricingModel
+    expect(formatRequestPrice(requestModel, false, 1, 1, 'vip')).toBe(
+      formatRequestPrice(flat, false, 1, 1, 'vip')
+    )
   })
 })

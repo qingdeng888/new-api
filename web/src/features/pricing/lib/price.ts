@@ -17,10 +17,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
+import {
+  multiplierForComponent,
+  parseGroupPriceRatios,
+  type GroupPriceRatioKey,
+} from '@/lib/group-price-ratio'
 
 import { QUOTA_TYPE_VALUES, TOKEN_UNIT_DIVISORS } from '../constants'
 import type { PricingModel, TokenUnit, PriceType } from '../types'
-import { getConfiguredGroupRatio, getDisplayGroupRatio } from './model-helpers'
+import {
+  getConfiguredGroupRatio,
+  getDisplayComponentRatios,
+  getDisplayGroupRatio,
+} from './model-helpers'
 
 // ----------------------------------------------------------------------------
 // Price Calculation Utilities
@@ -60,6 +69,26 @@ export function stripTrailingZeros(formatted: string): string {
  * Returns NaN when the required ratio field is missing/null so callers can
  * skip rendering that price type.
  */
+/**
+ * Maps a displayed price type to the group price component whose multiplier
+ * refines it. Cache writes and media inputs price the same side as their
+ * underlying tokens.
+ */
+const PRICE_TYPE_COMPONENTS: Record<PriceType, GroupPriceRatioKey> = {
+  input: 'input',
+  output: 'completion',
+  cache: 'cache_read',
+  create_cache: 'cache_write',
+  image: 'input',
+  audio_input: 'input',
+  audio_output: 'completion',
+}
+
+/** Component for a price type, defaulting to input for an unknown one. */
+export function componentForPriceType(type: PriceType): GroupPriceRatioKey {
+  return PRICE_TYPE_COMPONENTS[type] ?? 'input'
+}
+
 export function calculateTokenPrice(
   model: PricingModel,
   type: PriceType,
@@ -155,7 +184,13 @@ export function formatPrice(
     return '-'
   }
 
-  const displayGroupRatio = getDisplayGroupRatio(model, selectedGroup)
+  // A group may refine its multiplier per component, so the price type picks
+  // the multiplier rather than the group's single total.
+  const displayGroupRatio = multiplierForComponent(
+    getDisplayComponentRatios(model, selectedGroup),
+    componentForPriceType(type),
+    getDisplayGroupRatio(model, selectedGroup)
+  )
 
   let priceInUSD = calculateTokenPrice(model, type, displayGroupRatio)
   priceInUSD = applyRechargeRate(
@@ -191,7 +226,11 @@ export function formatGroupPrice(
     return '-'
   }
 
-  const ratio = getConfiguredGroupRatio(groupRatio, group)
+  const ratio = multiplierForComponent(
+    parseGroupPriceRatios(model.group_price_ratio?.[group]),
+    componentForPriceType(type),
+    getConfiguredGroupRatio(groupRatio, group)
+  )
   let priceInUSD = calculateTokenPrice(model, type, ratio)
 
   priceInUSD = applyRechargeRate(
@@ -224,7 +263,11 @@ export function formatFixedPrice(
     return '-'
   }
 
-  const ratio = getConfiguredGroupRatio(groupRatio, group)
+  const ratio = multiplierForComponent(
+    parseGroupPriceRatios(model.group_price_ratio?.[group]),
+    'per_call',
+    getConfiguredGroupRatio(groupRatio, group)
+  )
   let priceInUSD = (model.model_price || 0) * ratio
 
   priceInUSD = applyRechargeRate(
@@ -256,7 +299,11 @@ export function formatRequestPrice(
     return '-'
   }
 
-  const displayGroupRatio = getDisplayGroupRatio(model, selectedGroup)
+  const displayGroupRatio = multiplierForComponent(
+    getDisplayComponentRatios(model, selectedGroup),
+    'per_call',
+    getDisplayGroupRatio(model, selectedGroup)
+  )
 
   let priceInUSD = (model.model_price || 0) * displayGroupRatio
 
