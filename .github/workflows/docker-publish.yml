@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - dev
+      - dev2
     tags:
       - 'v*'
   workflow_dispatch:
@@ -49,12 +49,14 @@ jobs:
           else
             BRANCH=$(printf '%s' "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9_.-]+/-/g; s/^[.-]+//; s/[.-]+$//')
             VERSION="${BRANCH}-$(date +'%Y%m%d')-$(git rev-parse --short HEAD)"
-            # main keeps the moving latest tag and dev publishes :dev. Any other
-            # branch, which only a manual dispatch can build, gets its dated
-            # version alone so it can never move latest.
+            # main keeps the moving latest tag, dev publishes :dev, and this
+            # fork's dev2 publishes :latest-dev2. Any other branch, which only a
+            # manual dispatch can build, gets its dated version alone so it can
+            # never move latest.
             case "$BRANCH" in
               main) ALIAS="latest" ;;
               dev) ALIAS="dev" ;;
+              dev2) ALIAS="latest-dev2" ;;
               *) ALIAS="" ;;
             esac
           fi
@@ -142,7 +144,7 @@ jobs:
             "${IMAGE}:${VERSION}-amd64" \
             "${IMAGE}:${VERSION}-arm64"
 
-      - name: Create & push manifest (latest or dev)
+      - name: Create & push manifest (branch alias)
         if: needs.build_single_arch.outputs.alias != ''
         env:
           IMAGE: ${{ needs.build_single_arch.outputs.image }}
