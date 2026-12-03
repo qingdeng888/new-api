@@ -123,3 +123,30 @@ func TestIsChannelQuotaWindowAcceptsOnlySupportedWindows(t *testing.T) {
 	assert.False(t, IsChannelQuotaWindow("year"))
 	assert.False(t, IsChannelQuotaWindow("DAY"))
 }
+
+// A check-in reward day opens at 08:00 Beijing time, so an award before 08:00
+// belongs to the window that opened the previous day. This is what makes
+// "come back tomorrow at 08:00" true whenever the allowance runs out.
+func TestBeijingCheckinWindowStartsAtEightAM(t *testing.T) {
+	loc := BeijingLocation()
+
+	atEight := time.Date(2026, 12, 3, 8, 0, 0, 0, loc)
+	assert.Equal(t, atEight, BeijingCheckinWindowStart(atEight))
+	assert.Equal(t, "2026-12-03", BeijingCheckinWindowName(atEight))
+
+	// 07:59 is still the previous reward day.
+	beforeEight := time.Date(2026, 12, 3, 7, 59, 59, 0, loc)
+	assert.Equal(t, time.Date(2026, 12, 2, 8, 0, 0, 0, loc), BeijingCheckinWindowStart(beforeEight))
+	assert.Equal(t, "2026-12-02", BeijingCheckinWindowName(beforeEight))
+
+	// 23:59 and 00:30 both belong to the day that opened that morning: the
+	// window does not move at midnight, only at 08:00.
+	lateNight := time.Date(2026, 12, 3, 23, 59, 0, 0, loc)
+	assert.Equal(t, "2026-12-03", BeijingCheckinWindowName(lateNight))
+	afterMidnight := time.Date(2026, 12, 4, 0, 30, 0, 0, loc)
+	assert.Equal(t, "2026-12-03", BeijingCheckinWindowName(afterMidnight), "midnight does not open a new reward day")
+
+	// The same instants expressed in UTC resolve to the same reward day.
+	assert.Equal(t, "2026-12-03", BeijingCheckinWindowName(lateNight.UTC()))
+	assert.Equal(t, "2026-12-02", BeijingCheckinWindowName(beforeEight.UTC()))
+}

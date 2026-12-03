@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"maps"
 	"strconv"
 	"strings"
@@ -242,6 +243,15 @@ func validateOptionValue(key string, value string) error {
 	}
 	if key == "group_ratio_setting.group_client_limits" {
 		return ratio_setting.CheckGroupClientLimits(value)
+	}
+	if key == "checkin_setting.daily_quota_limit" || key == "checkin_setting.min_quota" || key == "checkin_setting.max_quota" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil {
+			return fmt.Errorf("%s must be an integer", key)
+		}
+		if parsed < 0 {
+			return fmt.Errorf("%s cannot be negative", key)
+		}
 	}
 	if err := operation_setting.ValidateQuotaOption(key, value); err != nil {
 		return err

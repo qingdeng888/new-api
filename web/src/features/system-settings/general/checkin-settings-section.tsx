@@ -47,6 +47,7 @@ const schema = z.object({
   enabled: z.boolean(),
   minQuota: z.coerce.number().int().min(0),
   maxQuota: z.coerce.number().int().min(0),
+  dailyQuotaLimit: z.coerce.number().int().min(0),
 })
 
 type Values = z.infer<typeof schema>
@@ -58,6 +59,7 @@ export function CheckinSettingsSection({
     enabled: boolean
     minQuota: number
     maxQuota: number
+    dailyQuotaLimit: number
   }
 }) {
   const { t } = useTranslation()
@@ -69,6 +71,7 @@ export function CheckinSettingsSection({
       enabled: defaultValues.enabled,
       minQuota: defaultValues.minQuota,
       maxQuota: defaultValues.maxQuota,
+      dailyQuotaLimit: defaultValues.dailyQuotaLimit,
     },
   })
 
@@ -96,6 +99,13 @@ export function CheckinSettingsSection({
       updates.push({
         key: 'checkin_setting.max_quota',
         value: String(values.maxQuota),
+      })
+    }
+
+    if (values.dailyQuotaLimit !== defaultValues.dailyQuotaLimit) {
+      updates.push({
+        key: 'checkin_setting.daily_quota_limit',
+        value: String(values.dailyQuotaLimit),
       })
     }
 
@@ -185,6 +195,30 @@ export function CheckinSettingsSection({
                     </FormControl>
                     <FormDescription>
                       {t('Maximum quota amount awarded for check-in')}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='dailyQuotaLimit'
+                render={({ field }) => (
+                  <FormItem className='sm:col-span-2'>
+                    <FormLabel>{t('Daily total check-in quota')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        type='number'
+                        min={0}
+                        placeholder={t('Unlimited')}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Total quota all users may receive from check-in per day. Once it is used up, further check-ins report that the rewards are gone until 08:00 the next day. Leave 0 for no cap.'
+                      )}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

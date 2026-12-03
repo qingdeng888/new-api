@@ -109,3 +109,27 @@ func IsChannelQuotaWindow(window string) bool {
 func AllChannelQuotaWindows() []string {
 	return []string{ChannelQuotaWindowDay, ChannelQuotaWindowWeek, ChannelQuotaWindowMonth}
 }
+
+// CheckinDailyWindowStartHour is the Beijing hour a check-in reward day opens
+// and closes. Rewards granted before 08:00 belong to the previous day, which
+// keeps "come back tomorrow at 08:00" true whenever the allowance runs out.
+const CheckinDailyWindowStartHour = 8
+
+// BeijingCheckinWindowStart returns the start of the check-in reward day that
+// holds t. A reward day runs from 08:00 Beijing time to 08:00 the next day, so
+// an instant before 08:00 belongs to the window that opened the previous day.
+func BeijingCheckinWindowStart(t time.Time) time.Time {
+	local := t.In(BeijingLocation())
+	startOfDay := time.Date(local.Year(), local.Month(), local.Day(),
+		CheckinDailyWindowStartHour, 0, 0, 0, BeijingLocation())
+	if local.Before(startOfDay) {
+		return startOfDay.AddDate(0, 0, -1)
+	}
+	return startOfDay
+}
+
+// BeijingCheckinWindowName renders the reward day holding t as the date it
+// opened, so a stored or reported value matches the window it describes.
+func BeijingCheckinWindowName(t time.Time) string {
+	return BeijingCheckinWindowStart(t).Format("2006-01-02")
+}

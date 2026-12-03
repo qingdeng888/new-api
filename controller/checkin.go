@@ -28,13 +28,29 @@ func GetCheckinStatus(c *gin.Context) {
 		return
 	}
 
+	// Report the day's remaining allowance so the console can say the rewards
+	// are gone before the user tries, instead of failing the request.
+	dailyLimit := setting.DailyQuotaLimit
+	var dailyAwarded int64
+	if dailyLimit > 0 {
+		awarded, err := model.CheckinDailyAwarded(time.Now())
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		dailyAwarded = awarded
+	}
+
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data": gin.H{
-			"enabled":   setting.Enabled,
-			"min_quota": setting.MinQuota,
-			"max_quota": setting.MaxQuota,
-			"stats":     stats,
+			"enabled":           setting.Enabled,
+			"min_quota":         setting.MinQuota,
+			"max_quota":         setting.MaxQuota,
+			"daily_quota_limit": dailyLimit,
+			"daily_quota_used":  dailyAwarded,
+			"daily_exhausted":   dailyLimit > 0 && dailyAwarded >= int64(dailyLimit),
+			"stats":             stats,
 		},
 	})
 }

@@ -122,6 +122,9 @@ export function CheckinCalendarCard({
 
   const checkedToday = checkinData?.stats?.checked_in_today === true
   const todayAward = checkinRecordsMap[todayString]
+  // The day's allowance is shared by every user, so the card must show it as
+  // gone rather than let a check-in fail on the server.
+  const dailyExhausted = checkinData?.daily_exhausted === true
 
   useEffect(() => {
     if (initialLoaded) return
@@ -244,11 +247,22 @@ export function CheckinCalendarCard({
     )
   }
 
+  let headerSubtitle = t('Check in daily to receive random quota rewards')
+  if (checkedToday && todayAward !== undefined) {
+    headerSubtitle = `${t('Today')} +${formatQuotaWithCurrency(todayAward)}`
+  } else if (dailyExhausted) {
+    headerSubtitle = t(
+      "Today's rewards have all been claimed. Please come back tomorrow at 08:00"
+    )
+  }
+
   let checkinButtonLabel = t('Check in now')
   if (checkinLoading) {
     checkinButtonLabel = t('Loading...')
   } else if (checkedToday) {
     checkinButtonLabel = t('Checked in')
+  } else if (dailyExhausted) {
+    checkinButtonLabel = t('Rewards claimed')
   }
 
   return (
@@ -318,15 +332,13 @@ export function CheckinCalendarCard({
                   </span>
                 </div>
                 <p className='text-muted-foreground mt-1 line-clamp-2 text-xs sm:text-sm'>
-                  {checkedToday && todayAward !== undefined
-                    ? `${t('Today')} +${formatQuotaWithCurrency(todayAward)}`
-                    : t('Check in daily to receive random quota rewards')}
+                  {headerSubtitle}
                 </p>
               </div>
             </button>
             <Button
               onClick={() => doCheckin()}
-              disabled={checkinLoading || checkedToday}
+              disabled={checkinLoading || checkedToday || dailyExhausted}
               size='sm'
               className='w-full shrink-0 sm:w-auto'
             >

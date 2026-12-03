@@ -228,6 +228,19 @@ export interface CheckinStats {
 export interface CheckinStatusResponse {
   /** Whether check-in feature is enabled */
   enabled: boolean
+  /** Minimum quota awarded per check-in */
+  min_quota?: number
+  /** Maximum quota awarded per check-in */
+  max_quota?: number
+  /** Total quota all users may receive per check-in day; 0 means uncapped */
+  daily_quota_limit?: number
+  /** Quota already awarded in the current check-in day */
+  daily_quota_used?: number
+  /**
+   * Whether the day's total has been used up. The day resets at 08:00 Beijing
+   * time, which is when the allowance returns.
+   */
+  daily_exhausted?: boolean
   /** Check-in statistics */
   stats: CheckinStats
 }

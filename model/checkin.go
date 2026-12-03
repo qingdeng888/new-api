@@ -48,6 +48,36 @@ func HasCheckedInToday(userId int) (bool, error) {
 	return count > 0, err
 }
 
+// CheckinDayAwardedTotal returns the total quota already awarded in the
+// check-in day that holds now, summed in the database so every node sees the
+// same figure. The day opens at 08:00 Beijing time, which is also when the
+// allowance resets.
+func CheckinDayAwardedTotal(now time.Time) (int64, error) {
+	start := common.BeijingCheckinWindowStart(now)
+	end := start.AddDate(0, 0, 1)
+	var total int64
+	err := DB.Model(&Checkin{}).
+		Where("created_at >= ? AND created_at < ?", start.Unix(), end.Unix()).
+		Select("COALESCE(SUM(quota_awarded), 0)").
+		Scan(&total).Error
+	return total, err
+}
+
+// CheckinDailyQuotaExhausted reports whether the configured daily total has
+// been used up and returns the limit that applies. A limit of zero never
+// exhausts.
+func CheckinDailyQuotaExhausted(now time.Time) (bool, int, error) {
+	limit := operation_setting.GetCheckinDailyQuotaLimit()
+	if limit <= 0 {
+		return false, 0, nil
+	}
+	awarded, err := CheckinDayAwardedTotal(now)
+	if err != nil {
+		return false, limit, err
+	}
+	return awarded >= int64(limit), limit, nil
+}
+
 // UserCheckin 执行用户签到
 // MySQL 和 PostgreSQL 使用事务保证原子性
 // SQLite 不支持嵌套事务，使用顺序操作 + 手动回滚
@@ -66,18 +96,31 @@ func UserCheckin(userId int) (*Checkin, error) {
 		return nil, common.NewMessage("Already checked in today")
 	}
 
+	// 每日总额度已发放完毕时直接拒绝，不进入发放流程
+	exhausted, _, err := CheckinDailyQuotaExhausted(time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if exhausted {
+		return nil, common.NewMessage("Today's check-in rewards have all been claimed. Please come back tomorrow at 08:00")
+	}
+
 	// 计算随机额度奖励
 	quotaAwarded := setting.MinQuota
 	if setting.MaxQuota > setting.MinQuota {
 		quotaAwarded = setting.MinQuota + rand.Intn(setting.MaxQuota-setting.MinQuota+1)
 	}
 
-	today := time.Now().Format("2006-01-02")
+	now := time.Now()
+	// CheckinDate records the check-in day for the calendar view. It keeps the
+	// natural calendar date, which is what a user reads in the calendar; the
+	// reward allowance is separate and follows the 08:00 window.
+	today := now.In(common.BeijingLocation()).Format("2006-01-02")
 	checkin := &Checkin{
 		UserId:       userId,
 		CheckinDate:  today,
 		QuotaAwarded: quotaAwarded,
-		CreatedAt:    time.Now().Unix(),
+		CreatedAt:    now.Unix(),
 	}
 
 	// 根据数据库类型选择不同的策略
@@ -92,16 +135,28 @@ func UserCheckin(userId int) (*Checkin, error) {
 
 // userCheckinWithTransaction 使用事务执行签到（适用于 MySQL 和 PostgreSQL）
 func userCheckinWithTransaction(checkin *Checkin, userId int, quotaAwarded int) (*Checkin, error) {
+	now := time.Now()
 	err := DB.Transaction(func(tx *gorm.DB) error {
-		// 步骤1: 创建签到记录
+		// 步骤1: 在当日总额度中占位，防止并发签到超出上限
+		fits, err := reserveCheckinDailyQuota(tx, now, quotaAwarded)
+		if err != nil {
+			return common.NewMessage("Check-in failed, please try again later")
+		}
+		if !fits {
+			return common.NewMessage("Today's check-in rewards have all been claimed. Please come back tomorrow at 08:00")
+		}
+
+		// 步骤2: 创建签到记录
 		// 数据库有唯一约束 (user_id, checkin_date)，可以防止并发重复签到
 		if err := tx.Create(checkin).Error; err != nil {
+			releaseCheckinDailyQuota(tx, now, quotaAwarded)
 			return common.NewMessage("Check-in failed, please try again later")
 		}
 
-		// 步骤2: 在事务中增加用户额度
+		// 步骤3: 在事务中增加用户额度
 		if err := tx.Model(&User{}).Where("id = ?", userId).
 			Update("quota", gorm.Expr("quota + ?", quotaAwarded)).Error; err != nil {
+			releaseCheckinDailyQuota(tx, now, quotaAwarded)
 			return common.NewMessage("Check-in failed: quota update error")
 		}
 
@@ -122,17 +177,30 @@ func userCheckinWithTransaction(checkin *Checkin, userId int, quotaAwarded int) 
 
 // userCheckinWithoutTransaction 不使用事务执行签到（适用于 SQLite）
 func userCheckinWithoutTransaction(checkin *Checkin, userId int, quotaAwarded int) (*Checkin, error) {
-	// 步骤1: 创建签到记录
+	now := time.Now()
+	// 步骤1: 占用当日总额度。SQLite 不支持嵌套事务，因此用独立的短事务完成
+	// 占位，失败时再显式归还。
+	fits, err := reserveCheckinDailyQuota(DB, now, quotaAwarded)
+	if err != nil {
+		return nil, common.NewMessage("Check-in failed, please try again later")
+	}
+	if !fits {
+		return nil, common.NewMessage("Today's check-in rewards have all been claimed. Please come back tomorrow at 08:00")
+	}
+
+	// 步骤2: 创建签到记录
 	// 数据库有唯一约束 (user_id, checkin_date)，可以防止并发重复签到
 	if err := DB.Create(checkin).Error; err != nil {
+		releaseCheckinDailyQuota(DB, now, quotaAwarded)
 		return nil, common.NewMessage("Check-in failed, please try again later")
 	}
 
-	// 步骤2: 增加用户额度
+	// 步骤3: 增加用户额度
 	// 使用 db=true 强制直接写入数据库，不使用批量更新
 	if err := IncreaseUserQuota(userId, quotaAwarded, true); err != nil {
-		// 如果增加额度失败，需要回滚签到记录
+		// 如果增加额度失败，需要回滚签到记录与当日额度
 		DB.Delete(checkin)
+		releaseCheckinDailyQuota(DB, now, quotaAwarded)
 		return nil, common.NewMessage("Check-in failed: quota update error")
 	}
 
