@@ -41,6 +41,7 @@ import {
   Settings,
   SlidersHorizontal,
   Wand2,
+  Gauge,
 } from 'lucide-react'
 import {
   type ComponentProps,
@@ -2490,18 +2491,22 @@ export function ChannelMutateDrawer({
           </FormItem>
         )}
       />
+    </div>
+  )
 
-      <div className='space-y-3'>
-        <div className='space-y-0.5'>
-          <FormLabel>{t('Token usage limits')}</FormLabel>
-          <FormDescription>
-            {t(
-              'Cap how many tokens this channel may serve per window. The channel is skipped once a window is used up and returns when the window resets.'
-            )}
-          </FormDescription>
-        </div>
-        <ChannelTokenLimitFields form={form} disabled={sensitiveLocked} />
-      </div>
+  // Token limits live with the other per-channel settings rather than under
+  // routing: they cap usage, they do not change where requests go.
+  const tokenLimitFields = (
+    <div
+      role='group'
+      aria-label={t('Token usage limits')}
+      className='space-y-4'
+    >
+      <CardHeading
+        title={t('Token usage limits')}
+        icon={<Gauge className='size-4' />}
+      />
+      <ChannelTokenLimitFields form={form} disabled={sensitiveLocked} />
     </div>
   )
 
@@ -5143,6 +5148,7 @@ export function ChannelMutateDrawer({
                 {tlsInsecureSkipVerifyFields}
               </fieldset>
             </div>
+            {tokenLimitFields}
             {upstreamModelDetectionFields}
             {notesFields}
           </>

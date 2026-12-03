@@ -3797,3 +3797,41 @@ test.each([true, false])(
     }
   }
 )
+
+test('an existing channel offers the per-window token limits', async () => {
+  const user = userEvent.setup()
+  render(<ConfigurationHarness currentRow={editingChannel} />)
+
+  // The limits belong with the channel's other settings, not under routing.
+  await user.click(
+    await screen.findByRole('tab', { name: 'Other Settings' })
+  )
+
+  const daily = await screen.findByLabelText('Daily token limit')
+  expect(daily).toBeInTheDocument()
+  expect(screen.getByLabelText('Weekly token limit')).toBeInTheDocument()
+  expect(screen.getByLabelText('Monthly token limit')).toBeInTheDocument()
+
+  // Editing an existing channel shows the values it already has.
+  expect(daily).toHaveValue(editingChannel.token_limit_day ?? 0)
+})
+
+test('saving an existing channel carries its token limits', async () => {
+  const put = vi
+    .spyOn(api, 'put')
+    .mockResolvedValue({ data: { success: true } })
+  const user = userEvent.setup()
+  render(<ConfigurationHarness currentRow={editingChannel} />)
+
+  await user.click(await screen.findByRole('tab', { name: 'Other Settings' }))
+  const daily = await screen.findByLabelText('Daily token limit')
+  await user.clear(daily)
+  await user.type(daily, '500000')
+  await user.click(screen.getByRole('button', { name: 'Update Channel' }))
+
+  await waitFor(() => expect(put).toHaveBeenCalled())
+  const payload = put.mock.calls[0]?.[1] as Record<string, unknown>
+  expect(payload.token_limit_day).toBe(500000)
+  expect(payload.token_limit_week).toBe(0)
+  expect(payload.token_limit_month).toBe(0)
+})
