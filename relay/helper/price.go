@@ -46,16 +46,14 @@ func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) hostty
 		relayInfo.UsingGroup = autoGroup.(string)
 	}
 
-	// check user group special ratio
-	userGroupRatio, ok := ratio_setting.GetGroupGroupRatio(relayInfo.UserGroup, relayInfo.UsingGroup)
-	if ok {
-		// user group special ratio
-		groupRatioInfo.GroupSpecialRatio = userGroupRatio
-		groupRatioInfo.GroupRatio = userGroupRatio
+	// Resolve the multipliers once so the billing path never has to look them up
+	// again. Components the group does not refine carry its total ratio.
+	totalRatio, priceRatios := ratio_setting.ResolveGroupPriceRatios(relayInfo.UserGroup, relayInfo.UsingGroup)
+	groupRatioInfo.GroupRatio = totalRatio
+	groupRatioInfo.PriceRatios = priceRatios
+	if specialRatio, hasSpecial := ratio_setting.GetGroupGroupRatio(relayInfo.UserGroup, relayInfo.UsingGroup); hasSpecial {
+		groupRatioInfo.GroupSpecialRatio = specialRatio
 		groupRatioInfo.HasSpecialRatio = true
-	} else {
-		// normal group ratio
-		groupRatioInfo.GroupRatio = ratio_setting.GetGroupRatio(relayInfo.UsingGroup)
 	}
 
 	return groupRatioInfo
@@ -117,7 +115,9 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 		imageRatio, _ = ratio_setting.GetImageRatio(billingModelName)
 		audioRatio = ratio_setting.GetAudioRatio(billingModelName)
 		audioCompletionRatio = ratio_setting.GetAudioCompletionRatio(billingModelName)
-		ratio := modelRatio * groupRatioInfo.GroupRatio
+		// The estimate covers prompt tokens, so it is reserved at the input
+		// multiplier; settlement applies each component's own multiplier.
+		ratio := modelRatio * groupRatioInfo.PriceRatio(ratio_setting.GroupPriceInput)
 		quota, err := common.QuotaFromFloatStrict(preConsumedTokens * ratio)
 		if err != nil {
 			return hosttypes.PriceData{}, err
@@ -138,7 +138,10 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 	// check if free model pre-consume is disabled
 	if !operation_setting.GetQuotaSetting().EnableFreeModelPreConsume {
 		// if model price or ratio is 0, do not pre-consume quota
-		if groupRatioInfo.GroupRatio == 0 {
+		if !usePrice && groupRatioInfo.PriceRatio(ratio_setting.GroupPriceInput) == 0 {
+			preConsumedQuota = 0
+			freeModel = true
+		} else if usePrice && groupRatioInfo.PriceRatio(ratio_setting.GroupPricePerCall) == 0 {
 			preConsumedQuota = 0
 			freeModel = true
 		} else if usePrice {
@@ -185,7 +188,7 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 			priceData.AddOtherRatio("n", float64(count))
 		}
 		if !usePrice {
-			quota, err := common.QuotaFromFloatStrict(priceData.ApplyOtherRatiosToFloat(info.ImageQuotaBeforeGroup * groupRatioInfo.GroupRatio))
+			quota, err := common.QuotaFromFloatStrict(priceData.ApplyOtherRatiosToFloat(info.ImageQuotaBeforeGroup * groupRatioInfo.PriceRatio(ratio_setting.GroupPricePerCall)))
 			if err != nil {
 				return hosttypes.PriceData{}, err
 			}
@@ -193,7 +196,7 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 		}
 	}
 	if usePrice {
-		quotaToPreConsume := priceData.ApplyOtherRatiosToFloat(modelPrice * common.QuotaPerUnit * groupRatioInfo.GroupRatio)
+		quotaToPreConsume := priceData.ApplyOtherRatiosToFloat(modelPrice * common.QuotaPerUnit * groupRatioInfo.PriceRatio(ratio_setting.GroupPricePerCall))
 		quota, err := common.QuotaFromFloatStrict(quotaToPreConsume)
 		if err != nil {
 			return hosttypes.PriceData{}, err
@@ -240,7 +243,7 @@ func ModelPriceHelperPerCall(c *gin.Context, info *relaycommon.RelayInfo) (hostt
 
 	if usePrice {
 		var err error
-		quota, err = common.QuotaFromFloatStrict(modelPrice * common.QuotaPerUnit * groupRatioInfo.GroupRatio)
+		quota, err = common.QuotaFromFloatStrict(modelPrice * common.QuotaPerUnit * groupRatioInfo.PriceRatio(ratio_setting.GroupPricePerCall))
 		if err != nil {
 			return hosttypes.PriceData{}, err
 		}

@@ -24,6 +24,7 @@ import {
   Info,
   MonitorSmartphone,
   Plus,
+  Scale,
   Trash2,
 } from 'lucide-react'
 import { Reorder } from 'motion/react'
@@ -85,6 +86,12 @@ import { formatNumber } from '@/lib/format'
 
 import { safeJsonParse } from '../utils/json-parser'
 import { GroupClientLimitsDialog } from './group-client-limits-dialog'
+import {
+  GROUP_PRICE_COMPONENTS,
+  groupPriceRatiosToJSON,
+  type GroupPriceRatios,
+} from './group-price-components'
+import { GroupPriceRatioDialog } from './group-price-ratio-dialog'
 import { GroupSpecialUsableRulesEditor } from './group-special-usable-editor'
 
 export type GroupSettingsSection =
@@ -105,6 +112,7 @@ type GroupRatioVisualEditorProps = {
   maxTokenAutoGroupsField: ReactNode
   groupSpecialUsableGroup: string
   groupClientLimits: string
+  groupPriceRatio: string
   onChange: (field: string, value: string) => void
 }
 
@@ -117,6 +125,8 @@ type GroupPricingRow = {
   description: string
   /** Comma separated clients this group admits; empty means every client. */
   clientLimits: string
+  /** Explicit per-component multipliers; unset components use the total. */
+  priceRatios: GroupPriceRatios
 }
 
 type RegistryEntry = {
@@ -161,21 +171,33 @@ function parseNestedRatioMap(
   })
 }
 
+function parseGroupPriceRatios(
+  value: string
+): Record<string, Record<string, number>> {
+  return safeJsonParse<Record<string, Record<string, number>>>(value, {
+    fallback: {},
+    silent: true,
+  })
+}
+
 function buildGroupPricingRows(
   groupRatio: string,
   userUsableGroups: string,
   topupGroupRatio: string,
-  groupClientLimits: string
+  groupClientLimits: string,
+  groupPriceRatio: string
 ): GroupPricingRow[] {
   const ratioMap = parseRatioMap(groupRatio)
   const usableMap = parseUsableMap(userUsableGroups)
   const topupMap = parseRatioMap(topupGroupRatio)
   const clientLimitMap = parseUsableMap(groupClientLimits)
+  const priceRatioMap = parseGroupPriceRatios(groupPriceRatio)
   const names = new Set([
     ...Object.keys(ratioMap),
     ...Object.keys(usableMap),
     ...Object.keys(topupMap),
     ...Object.keys(clientLimitMap),
+    ...Object.keys(priceRatioMap),
   ])
 
   return [...names].map((name) => ({
@@ -186,6 +208,7 @@ function buildGroupPricingRows(
     selectable: Object.hasOwn(usableMap, name),
     description: String(usableMap[name] ?? ''),
     clientLimits: String(clientLimitMap[name] ?? ''),
+    priceRatios: (priceRatioMap[name] ?? {}) as GroupPriceRatios,
   }))
 }
 
@@ -217,6 +240,9 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
     UserUsableGroups: JSON.stringify(userUsableGroups, null, 2),
     TopupGroupRatio: JSON.stringify(topupGroupRatio, null, 2),
     GroupClientLimits: JSON.stringify(groupClientLimits, null, 2),
+    GroupPriceRatio: groupPriceRatiosToJSON(
+      rows.map((row) => ({ name: row.name, ratios: row.priceRatios }))
+    ),
   }
 }
 
@@ -227,6 +253,7 @@ function groupPricingSignature(rows: GroupPricingRow[]): string {
     userUsableGroups: parseUsableMap(serialized.UserUsableGroups),
     topupGroupRatio: parseRatioMap(serialized.TopupGroupRatio),
     groupClientLimits: parseUsableMap(serialized.GroupClientLimits),
+    groupPriceRatio: parseGroupPriceRatios(serialized.GroupPriceRatio),
   })
 }
 
@@ -234,13 +261,15 @@ function sourceGroupPricingSignature(
   groupRatio: string,
   userUsableGroups: string,
   topupGroupRatio: string,
-  groupClientLimits: string
+  groupClientLimits: string,
+  groupPriceRatio: string
 ): string {
   return JSON.stringify({
     groupRatio: parseRatioMap(groupRatio),
     userUsableGroups: parseUsableMap(userUsableGroups),
     topupGroupRatio: parseRatioMap(topupGroupRatio),
     groupClientLimits: parseUsableMap(groupClientLimits),
+    groupPriceRatio: parseGroupPriceRatios(groupPriceRatio),
   })
 }
 
@@ -296,6 +325,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
   maxTokenAutoGroupsField,
   groupSpecialUsableGroup,
   groupClientLimits,
+  groupPriceRatio,
   onChange,
 }: GroupRatioVisualEditorProps) {
   const { t, i18n } = useTranslation()
@@ -390,6 +420,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
           userUsableGroups={userUsableGroups}
           topupGroupRatio={topupGroupRatio}
           groupClientLimits={groupClientLimits}
+          groupPriceRatio={groupPriceRatio}
           onChange={onChange}
           onShowDetail={setDetailGroup}
         />
@@ -496,6 +527,7 @@ type GroupPricingTableProps = {
   userUsableGroups: string
   topupGroupRatio: string
   groupClientLimits: string
+  groupPriceRatio: string
   onChange: (field: string, value: string) => void
   onShowDetail: (name: string) => void
 }
@@ -505,6 +537,7 @@ function GroupPricingTable({
   userUsableGroups,
   topupGroupRatio,
   groupClientLimits,
+  groupPriceRatio,
   onChange,
   onShowDetail,
 }: GroupPricingTableProps) {
@@ -512,12 +545,16 @@ function GroupPricingTable({
   const [search, setSearch] = useState('')
   const [clientDialogRow, setClientDialogRow] =
     useState<GroupPricingRow | null>(null)
+  const [priceDialogRow, setPriceDialogRow] = useState<GroupPricingRow | null>(
+    null
+  )
   const [rows, setRows] = useState<GroupPricingRow[]>(() =>
     buildGroupPricingRows(
       groupRatio,
       userUsableGroups,
       topupGroupRatio,
-      groupClientLimits
+      groupClientLimits,
+      groupPriceRatio
     )
   )
 
@@ -526,7 +563,8 @@ function GroupPricingTable({
       groupRatio,
       userUsableGroups,
       topupGroupRatio,
-      groupClientLimits
+      groupClientLimits,
+      groupPriceRatio
     )
     setRows((currentRows) => {
       if (groupPricingSignature(currentRows) === incomingSignature) {
@@ -536,10 +574,17 @@ function GroupPricingTable({
         groupRatio,
         userUsableGroups,
         topupGroupRatio,
-        groupClientLimits
+        groupClientLimits,
+        groupPriceRatio
       )
     })
-  }, [groupRatio, userUsableGroups, topupGroupRatio, groupClientLimits])
+  }, [
+    groupRatio,
+    userUsableGroups,
+    topupGroupRatio,
+    groupClientLimits,
+    groupPriceRatio,
+  ])
 
   const emitRows = useCallback(
     (nextRows: GroupPricingRow[]) => {
@@ -549,6 +594,7 @@ function GroupPricingTable({
       onChange('UserUsableGroups', serialized.UserUsableGroups)
       onChange('TopupGroupRatio', serialized.TopupGroupRatio)
       onChange('GroupClientLimits', serialized.GroupClientLimits)
+      onChange('GroupPriceRatio', serialized.GroupPriceRatio)
     },
     [onChange]
   )
@@ -584,6 +630,7 @@ function GroupPricingTable({
         selectable: true,
         description: '',
         clientLimits: '',
+        priceRatios: {},
       },
       ...rows,
     ])
@@ -773,12 +820,50 @@ function GroupPricingTable({
                   ),
               },
               {
+                id: 'price-ratios',
+                header: t('Price ratios'),
+                className: 'min-w-40',
+                cell: (row) => {
+                  const refined = GROUP_PRICE_COMPONENTS.filter(
+                    (component) =>
+                      row.priceRatios[component.value] !== undefined
+                  )
+                  if (refined.length === 0) {
+                    return (
+                      <span className='text-muted-foreground px-3 text-sm'>
+                        {t('Same as ratio')}
+                      </span>
+                    )
+                  }
+                  return (
+                    <span className='px-3 text-sm tabular-nums'>
+                      {refined
+                        .map(
+                          (component) =>
+                            `${t(component.label)} ${row.priceRatios[component.value]}`
+                        )
+                        .join(' · ')}
+                    </span>
+                  )
+                },
+              },
+              {
                 id: 'actions',
                 header: t('Actions'),
                 className: 'text-right',
                 cellClassName: 'text-right',
                 cell: (row) => (
                   <div className='flex justify-end gap-1'>
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      onClick={() => setPriceDialogRow(row)}
+                      disabled={!row.name.trim()}
+                      aria-label={t('Edit price ratios')}
+                      title={t('Edit price ratios')}
+                    >
+                      <Scale className='h-4 w-4' />
+                    </Button>
                     <Button
                       variant='ghost'
                       size='sm'
@@ -821,6 +906,25 @@ function GroupPricingTable({
           )}
         </div>
       </CardContent>
+
+      <GroupPriceRatioDialog
+        open={priceDialogRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setPriceDialogRow(null)
+        }}
+        groupName={priceDialogRow?.name.trim() || ''}
+        totalRatio={priceDialogRow?.ratio || '1'}
+        value={priceDialogRow?.priceRatios || {}}
+        onSave={(ratios) => {
+          if (!priceDialogRow) return
+          emitRows(
+            rows.map((row) =>
+              row._id === priceDialogRow._id ? { ...row, priceRatios: ratios } : row
+            )
+          )
+          setPriceDialogRow(null)
+        }}
+      />
 
       <GroupClientLimitsDialog
         open={clientDialogRow !== null}

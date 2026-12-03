@@ -244,6 +244,9 @@ func validateOptionValue(key string, value string) error {
 	if key == "group_ratio_setting.group_client_limits" {
 		return ratio_setting.CheckGroupClientLimits(value)
 	}
+	if key == "group_ratio_setting.group_price_ratio" {
+		return ratio_setting.CheckGroupPriceRatio(value)
+	}
 	if key == "checkin_setting.daily_quota_limit" || key == "checkin_setting.min_quota" || key == "checkin_setting.max_quota" {
 		parsed, err := strconv.Atoi(value)
 		if err != nil {
@@ -742,6 +745,15 @@ func handleConfigUpdate(key, value string) bool {
 		// entry naming none leaves that group unrestricted.
 		if err := ratio_setting.UpdateGroupClientLimitsByJSONString(value); err != nil {
 			common.SysError(common.LogText("failed to update group client limits: %s", err.Error()))
+		}
+		return true
+	}
+
+	if key == "group_ratio_setting.group_price_ratio" {
+		// Normalize so an unknown component or an unusable multiplier cannot
+		// reach the billing path.
+		if err := ratio_setting.UpdateGroupPriceRatioByJSONString(value); err != nil {
+			common.SysError(common.LogText("failed to update group price ratios: %s", err.Error()))
 		}
 		return true
 	}

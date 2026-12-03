@@ -75,6 +75,7 @@ type GroupFormValues = {
   DefaultUseAutoGroup: boolean
   GroupSpecialUsableGroup: string
   GroupClientLimits: string
+  GroupPriceRatio: string
 }
 
 type GroupRatioFormProps = {
@@ -227,6 +228,7 @@ export const GroupRatioForm = memo(function GroupRatioForm({
             }
             groupSpecialUsableGroup={values.GroupSpecialUsableGroup ?? ''}
             groupClientLimits={values.GroupClientLimits ?? ''}
+            groupPriceRatio={values.GroupPriceRatio ?? '{}'}
             onChange={(field, value) =>
               handleFieldChange(field as keyof GroupFormValues, value)
             }

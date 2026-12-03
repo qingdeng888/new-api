@@ -43,6 +43,7 @@ function PricingFixture() {
         maxTokenAutoGroupsField={null}
         groupSpecialUsableGroup='{}'
         groupClientLimits='{}'
+        groupPriceRatio='{}'
         onChange={(field, value) =>
           setSettings((current) => ({ ...current, [field]: value }))
         }

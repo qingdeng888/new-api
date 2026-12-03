@@ -19,6 +19,21 @@ type GroupRatioInfo struct {
 	GroupRatio        float64
 	GroupSpecialRatio float64
 	HasSpecialRatio   bool
+	// PriceRatios refines the group multiplier per price component (input,
+	// completion, cache read, cache write, per call). A component the group does
+	// not set carries the group's total ratio, so these are always usable
+	// without a second lookup on the billing path.
+	PriceRatios map[string]float64
+}
+
+// PriceRatio returns the multiplier for one price component. An absent map or
+// component falls back to the group's total ratio, so a caller never has to
+// branch on whether the refinement is configured.
+func (info GroupRatioInfo) PriceRatio(component string) float64 {
+	if ratio, ok := info.PriceRatios[component]; ok && !math.IsNaN(ratio) && ratio >= 0 {
+		return ratio
+	}
+	return info.GroupRatio
 }
 
 type PriceData struct {

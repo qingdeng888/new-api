@@ -147,6 +147,7 @@ const createGroupSchema = (t: Translate) =>
     DefaultUseAutoGroup: z.boolean(),
     GroupSpecialUsableGroup: createJsonStringField(t),
     GroupClientLimits: createJsonStringField(t),
+    GroupPriceRatio: createJsonStringField(t),
   })
 
 type ModelFormValues = z.infer<ReturnType<typeof createModelSchema>>
@@ -256,6 +257,7 @@ export function RatioSettingsCard({
       groupDefaults.GroupSpecialUsableGroup
     ),
     GroupClientLimits: normalizeJsonString(groupDefaults.GroupClientLimits),
+    GroupPriceRatio: normalizeJsonString(groupDefaults.GroupPriceRatio),
   })
   const modelSchema = useMemo(() => createModelSchema(t), [t])
   const groupSchema = useMemo(() => createGroupSchema(t), [t])
@@ -295,6 +297,7 @@ export function RatioSettingsCard({
         groupDefaults.GroupSpecialUsableGroup
       ),
       GroupClientLimits: formatJsonForTextarea(groupDefaults.GroupClientLimits),
+      GroupPriceRatio: formatJsonForTextarea(groupDefaults.GroupPriceRatio),
     },
   })
 
@@ -348,6 +351,7 @@ export function RatioSettingsCard({
         groupDefaults.GroupSpecialUsableGroup
       ),
       GroupClientLimits: normalizeJsonString(groupDefaults.GroupClientLimits),
+      GroupPriceRatio: normalizeJsonString(groupDefaults.GroupPriceRatio),
     }
 
     groupForm.reset({
@@ -361,6 +365,7 @@ export function RatioSettingsCard({
         groupDefaults.GroupSpecialUsableGroup
       ),
       GroupClientLimits: formatJsonForTextarea(groupDefaults.GroupClientLimits),
+      GroupPriceRatio: formatJsonForTextarea(groupDefaults.GroupPriceRatio),
     })
   }, [groupDefaults, groupForm])
 
@@ -428,6 +433,7 @@ export function RatioSettingsCard({
           values.GroupSpecialUsableGroup
         ),
         GroupClientLimits: normalizeJsonString(values.GroupClientLimits),
+        GroupPriceRatio: normalizeJsonString(values.GroupPriceRatio),
       }
 
       // Map form field names to API keys (most are 1:1, except GroupSpecialUsableGroup)
@@ -437,6 +443,7 @@ export function RatioSettingsCard({
         // The form field cannot carry a dot: React Hook Form reads a dotted
         // name as a nested path and the value never reaches the submit handler.
         GroupClientLimits: 'group_ratio_setting.group_client_limits',
+        GroupPriceRatio: 'group_ratio_setting.group_price_ratio',
       }
 
       const updates = (

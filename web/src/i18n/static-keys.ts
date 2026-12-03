@@ -935,6 +935,18 @@ export const STATIC_I18N_KEYS = [
   'Claude Code',
   'DeepSeek Harness',
   'Hermes',
+  // Price-ratio labels and descriptions handed to t() from
+  // GROUP_PRICE_COMPONENTS.
+  'Input price ratio',
+  'Multiplier applied to the prompt price',
+  'Completion price ratio',
+  'Multiplier applied to the completion price',
+  'Cache read ratio',
+  'Multiplier applied to cached prompt reads',
+  'Cache write ratio',
+  'Multiplier applied to cache writes',
+  'Per-call price ratio',
+  'Multiplier applied to a fixed price per request',
   // Channel priority ordering API errors.
   'Channel priorities changed. Refresh and try again.',
   'Invalid channel priority move',

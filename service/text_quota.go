@@ -16,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
@@ -301,6 +302,16 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 	dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
 
 	ratio := dModelRatio.Mul(dGroupRatio)
+	// Each price component carries its own group multiplier, so a group can
+	// price input, output and cache independently. A component the group does
+	// not refine resolves to the group's total ratio, which keeps a group
+	// configured before the refinement existed billing exactly as it did.
+	groupPriceRatios := relayInfo.PriceData.GroupRatioInfo
+	dInputGroupRatio := decimal.NewFromFloat(groupPriceRatios.PriceRatio(ratio_setting.GroupPriceInput))
+	dCompletionGroupRatio := decimal.NewFromFloat(groupPriceRatios.PriceRatio(ratio_setting.GroupPriceCompletion))
+	dCacheReadGroupRatio := decimal.NewFromFloat(groupPriceRatios.PriceRatio(ratio_setting.GroupPriceCacheRead))
+	dCacheWriteGroupRatio := decimal.NewFromFloat(groupPriceRatios.PriceRatio(ratio_setting.GroupPriceCacheWrite))
+	dPerCallGroupRatio := decimal.NewFromFloat(groupPriceRatios.PriceRatio(ratio_setting.GroupPricePerCall))
 	summary.ToolCallSurchargeQuota = calculateTextToolCallSurcharge(ctx, relayInfo, &summary)
 
 	var audioInputQuota decimal.Decimal
@@ -343,7 +354,7 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 			if summary.AudioInputPrice > 0 {
 				baseTokens = baseTokens.Sub(dAudioTokens)
 				audioInputQuota = decimal.NewFromFloat(summary.AudioInputPrice).
-					Div(decimal.NewFromInt(1000000)).Mul(dAudioTokens).Mul(dGroupRatio).Mul(dQuotaPerUnit)
+					Div(decimal.NewFromInt(1000000)).Mul(dAudioTokens).Mul(dInputGroupRatio).Mul(dQuotaPerUnit)
 			}
 		}
 
@@ -355,9 +366,15 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 			baseTokens = decimal.Zero
 		}
 
-		promptQuota := baseTokens.Add(cachedTokensWithRatio).Add(imageTokensWithRatio).Add(cachedCreationTokensWithRatio)
-		completionQuota := dCompletionTokens.Mul(dCompletionRatio)
-		quotaCalculateDecimal := promptQuota.Add(completionQuota).Mul(ratio)
+		// Every component is scaled by its own group multiplier before the model
+		// ratio applies. Cached reads and writes keep their model-level cache
+		// ratios, so a model with no cache price contributes nothing either way.
+		inputQuota := baseTokens.Mul(dInputGroupRatio)
+		cacheReadQuota := cachedTokensWithRatio.Mul(dCacheReadGroupRatio)
+		cacheWriteQuota := cachedCreationTokensWithRatio.Mul(dCacheWriteGroupRatio)
+		imageQuota := imageTokensWithRatio.Mul(dInputGroupRatio)
+		completionQuota := dCompletionTokens.Mul(dCompletionRatio).Mul(dCompletionGroupRatio)
+		quotaCalculateDecimal := inputQuota.Add(cacheReadQuota).Add(cacheWriteQuota).Add(imageQuota).Add(completionQuota).Mul(dModelRatio)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(audioInputQuota)
 		quotaCalculateDecimal = relayInfo.PriceData.ApplyOtherRatiosToDecimal(quotaCalculateDecimal)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ToolCallSurchargeQuota)
@@ -369,7 +386,7 @@ func calculateTextQuotaSummary(ctx *gin.Context, relayInfo *relaycommon.RelayInf
 		summary.Quota = quota
 		noteQuotaClamp(relayInfo, clamp)
 	} else {
-		quotaCalculateDecimal := dModelPrice.Mul(dQuotaPerUnit).Mul(dGroupRatio)
+		quotaCalculateDecimal := dModelPrice.Mul(dQuotaPerUnit).Mul(dPerCallGroupRatio)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(audioInputQuota)
 		quotaCalculateDecimal = relayInfo.PriceData.ApplyOtherRatiosToDecimal(quotaCalculateDecimal)
 		quotaCalculateDecimal = quotaCalculateDecimal.Add(summary.ToolCallSurchargeQuota)

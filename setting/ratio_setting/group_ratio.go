@@ -32,6 +32,11 @@ type GroupRatioSetting struct {
 	GroupGroupRatio         *types.RWMap[string, map[string]float64] `json:"group_group_ratio"`
 	GroupSpecialUsableGroup *types.RWMap[string, map[string]string]  `json:"group_special_usable_group"`
 	GroupClientLimits       *types.RWMap[string, string]             `json:"group_client_limits"`
+	// GroupPriceRatio refines a group's multiplier per price component. A
+	// component left out of a group falls back to that group's total ratio, so
+	// a group configured only with a total bills exactly as it did before the
+	// refinement existed.
+	GroupPriceRatio *types.RWMap[string, map[string]float64] `json:"group_price_ratio"`
 }
 
 var groupRatioSetting GroupRatioSetting
@@ -41,6 +46,7 @@ func init() {
 	groupSpecialUsableGroup.AddAll(defaultGroupSpecialUsableGroup)
 
 	groupClientLimits := types.NewRWMap[string, string]()
+	groupPriceRatio := types.NewRWMap[string, map[string]float64]()
 
 	groupRatioMap.AddAll(defaultGroupRatio)
 	groupGroupRatioMap.AddAll(defaultGroupGroupRatio)
@@ -50,6 +56,7 @@ func init() {
 		GroupRatio:              groupRatioMap,
 		GroupGroupRatio:         groupGroupRatioMap,
 		GroupClientLimits:       groupClientLimits,
+		GroupPriceRatio:         groupPriceRatio,
 	}
 
 	config.GlobalConfig.Register("group_ratio_setting", &groupRatioSetting)
@@ -62,6 +69,9 @@ func GetGroupRatioSetting() *GroupRatioSetting {
 	}
 	if groupRatioSetting.GroupClientLimits == nil {
 		groupRatioSetting.GroupClientLimits = types.NewRWMap[string, string]()
+	}
+	if groupRatioSetting.GroupPriceRatio == nil {
+		groupRatioSetting.GroupPriceRatio = types.NewRWMap[string, map[string]float64]()
 	}
 	return &groupRatioSetting
 }

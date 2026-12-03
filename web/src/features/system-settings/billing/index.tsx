@@ -30,6 +30,7 @@ const defaultBillingSettings: BillingSettings = {
   QuotaForInvitee: 0,
   TopUpLink: '',
   'group_ratio_setting.group_client_limits': '{}',
+  'group_ratio_setting.group_price_ratio': '{}',
   'quota_setting.enable_free_model_pre_consume': true,
   'quota_setting.trust_quota_usd': 10,
   'quota_setting.pre_consume_multiplier': 1,

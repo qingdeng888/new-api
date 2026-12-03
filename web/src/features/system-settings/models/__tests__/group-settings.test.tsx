@@ -44,6 +44,7 @@ const defaults = {
   DefaultUseAutoGroup: false,
   GroupSpecialUsableGroup: '{}',
   GroupClientLimits: '{}',
+  GroupPriceRatio: '{}',
 }
 
 const schema = z.object({
@@ -56,6 +57,7 @@ const schema = z.object({
   DefaultUseAutoGroup: z.boolean(),
   GroupSpecialUsableGroup: z.string(),
   GroupClientLimits: z.string(),
+  GroupPriceRatio: z.string(),
 })
 
 function Fixture(props: {
@@ -370,5 +372,42 @@ describe('group settings workspace', () => {
 
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0].GroupClientLimits).toContain('deepseek_harness')
+  })
+
+  // The refined multipliers must reach the submit handler under the dot-free
+  // form name, or the save silently writes nothing for them.
+  it('saves the refined price multipliers chosen for a group', async () => {
+    const user = userEvent.setup()
+    const saved: Array<typeof defaults> = []
+    render(
+      <Fixture
+        onSave={async (values) => {
+          saved.push(values)
+        }}
+      />
+    )
+
+    await user.click(
+      screen.getAllByRole('button', { name: 'Edit price ratios' })[0]
+    )
+    const inputRatio = await screen.findByLabelText('Input price ratio')
+    await user.clear(inputRatio)
+    await user.type(inputRatio, '1.5')
+    const cacheRead = screen.getByLabelText('Cache read ratio')
+    await user.clear(cacheRead)
+    await user.type(cacheRead, '0.25')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    const document = JSON.parse(saved[0].GroupPriceRatio)
+    const group = Object.keys(document)[0]
+    expect(document[group].input).toBe(1.5)
+    expect(document[group].cache_read).toBe(0.25)
+    // The remaining components were prefilled from the group total, so the
+    // dialog does not silently drop them to zero.
+    expect(document[group].completion).toBeDefined()
   })
 })

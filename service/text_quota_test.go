@@ -1705,3 +1705,176 @@ func TestPostTextConsumeQuotaLogsMissingUsageAsStructuredContent(t *testing.T) {
 		map[string]any{"key": "Upstream returned no usage, so nothing was charged (possibly an upstream timeout)"},
 	}, other["content_parts"])
 }
+
+// buildGroupPriceRelayInfo wires the component multipliers the way
+// HandleGroupRatio does, so these cases exercise the same shape the relay
+// produces.
+func buildGroupPriceRelayInfo(ratios map[string]float64, total float64) *relaycommon.RelayInfo {
+	return &relaycommon.RelayInfo{
+		RelayFormat:     types.RelayFormatOpenAI,
+		OriginModelName: "gpt-4o",
+		PriceData: hosttypes.PriceData{
+			ModelRatio:           1,
+			CompletionRatio:      2,
+			CacheRatio:           0.25,
+			CacheCreationRatio:   1.25,
+			CacheCreation5mRatio: 1.25,
+			CacheCreation1hRatio: 7.5,
+			GroupRatioInfo: hosttypes.GroupRatioInfo{
+				GroupRatio:  total,
+				PriceRatios: ratios,
+			},
+		},
+		StartTime: time.Now(),
+	}
+}
+
+// Each component is billed at its own group multiplier instead of one total, so
+// a group can discount cached reads while charging full price for output.
+func TestCalculateTextQuotaAppliesPerComponentGroupRatios(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+
+	relayInfo := buildGroupPriceRelayInfo(map[string]float64{
+		"input":       2,
+		"completion":  4,
+		"cache_read":  0.5,
+		"cache_write": 3,
+	}, 1)
+
+	usage := &dto.Usage{
+		PromptTokens:     1000,
+		CompletionTokens: 100,
+		PromptTokensDetails: dto.InputTokenDetails{
+			CachedTokens:         200,
+			CachedCreationTokens: 50,
+		},
+	}
+
+	summary := calculateTextQuotaSummary(ctx, relayInfo, usage)
+
+	// input (1000-200-50)*2 = 1500
+	// cache read 200*0.25*0.5 = 25
+	// cache write 50*1.25*3 = 187.5
+	// completion 100*2*4 = 800
+	// total 2512.5, rounded to 2513
+	assert.Equal(t, 2513, summary.Quota)
+}
+
+// A group configured before the refinement existed carries no component
+// multipliers, so every component must keep using the group's total ratio.
+func TestCalculateTextQuotaFallsBackToTheTotalGroupRatio(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+
+	relayInfo := buildGroupPriceRelayInfo(nil, 2)
+	usage := &dto.Usage{
+		PromptTokens:     1000,
+		CompletionTokens: 100,
+		PromptTokensDetails: dto.InputTokenDetails{
+			CachedTokens:         200,
+			CachedCreationTokens: 50,
+		},
+	}
+
+	summary := calculateTextQuotaSummary(ctx, relayInfo, usage)
+
+	// (750 + 200*0.25 + 50*1.25 + 100*2) * 2 = (750+50+62.5+200)*2 = 2125
+	assert.Equal(t, 2125, summary.Quota)
+}
+
+// A model with no cache price must never be charged for cache tokens, even when
+// the group names a cache multiplier. A zero model-level cache ratio makes the
+// component contribute nothing instead of producing a negative or NaN charge.
+func TestCalculateTextQuotaIgnoresCacheTokensWhenTheModelHasNoCachePrice(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+
+	relayInfo := buildGroupPriceRelayInfo(map[string]float64{
+		"input":       1,
+		"completion":  1,
+		"cache_read":  5,
+		"cache_write": 5,
+	}, 1)
+	// The model does not price cache reads or writes.
+	relayInfo.PriceData.CacheRatio = 0
+	relayInfo.PriceData.CacheCreationRatio = 0
+	relayInfo.PriceData.CacheCreation5mRatio = 0
+	relayInfo.PriceData.CacheCreation1hRatio = 0
+	relayInfo.PriceData.CacheCreation12hRatio = 0
+
+	usage := &dto.Usage{
+		PromptTokens:     1000,
+		CompletionTokens: 100,
+		PromptTokensDetails: dto.InputTokenDetails{
+			CachedTokens:         200,
+			CachedCreationTokens: 50,
+		},
+	}
+
+	summary := calculateTextQuotaSummary(ctx, relayInfo, usage)
+
+	// Only the 750 uncached input tokens and the 100 completion tokens bill.
+	assert.Equal(t, 950, summary.Quota)
+	assert.GreaterOrEqual(t, summary.Quota, 0, "a missing price must never produce a negative charge")
+}
+
+// A group may deliberately make one component free; that must bill as zero for
+// that component without zeroing the others.
+func TestCalculateTextQuotaAllowsAFreeComponent(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+
+	relayInfo := buildGroupPriceRelayInfo(map[string]float64{
+		"input":       1,
+		"completion":  1,
+		"cache_read":  0,
+		"cache_write": 1,
+	}, 1)
+	usage := &dto.Usage{
+		PromptTokens:     1000,
+		CompletionTokens: 100,
+		PromptTokensDetails: dto.InputTokenDetails{
+			CachedTokens:         200,
+			CachedCreationTokens: 50,
+		},
+	}
+
+	summary := calculateTextQuotaSummary(ctx, relayInfo, usage)
+
+	// 750 + 0 + 62.5 + 200 = 1012.5 -> 1013
+	assert.Equal(t, 1013, summary.Quota)
+}
+
+// A fixed-price model has no input/output split, so it bills at the per-call
+// multiplier.
+func TestCalculateTextQuotaFixedPriceUsesPerCallGroupRatio(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+
+	relayInfo := buildGroupPriceRelayInfo(map[string]float64{
+		"input":      1,
+		"completion": 1,
+		"per_call":   3,
+	}, 1)
+	relayInfo.PriceData.UsePrice = true
+	relayInfo.PriceData.ModelPrice = 0.02
+	relayInfo.PriceData.QuotaToPreConsume = 0
+
+	usage := &dto.Usage{PromptTokens: 10, CompletionTokens: 10}
+
+	summary := calculateTextQuotaSummary(ctx, relayInfo, usage)
+
+	want, clamp := common.QuotaFromDecimalChecked(
+		decimal.NewFromFloat(0.02).
+			Mul(decimal.NewFromFloat(common.QuotaPerUnit)).
+			Mul(decimal.NewFromInt(3)),
+	)
+	require.Nil(t, clamp)
+	assert.Equal(t, want, summary.Quota)
+}
