@@ -1469,18 +1469,58 @@ func UpdateChannel(c *gin.Context) {
 		}
 		keyAfter = stored.Key
 	}
+	// Capture the submitted token limits before Update() runs: it re-reads the
+	// row into this struct, which would replace them with the stored values.
+	requestedTokenLimits := map[string]any{}
+	if _, ok := requestData["token_limit_day"]; ok {
+		requestedTokenLimits["token_limit_day"] = channel.TokenLimitDay
+	}
+	if _, ok := requestData["token_limit_week"]; ok {
+		requestedTokenLimits["token_limit_week"] = channel.TokenLimitWeek
+	}
+	if _, ok := requestData["token_limit_month"]; ok {
+		requestedTokenLimits["token_limit_month"] = channel.TokenLimitMonth
+	}
 	err = channel.Update()
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
+
+	// Channel.Update re-reads the row into the struct before returning, so the
+	// submitted values are captured beforehand. A limit is written from a map
+	// because the struct update skips zero values, which would make clearing a
+	// limit impossible.
+	if len(requestedTokenLimits) > 0 {
+		if err := model.UpdateChannelTokenLimits(channel.Id, requestedTokenLimits); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
+
 	// Lifting a limit takes effect on the next request rather than at the next
 	// window, so the counters the window was measured against are cleared. An
 	// unchanged limit keeps its counter: editing any other field must not hand
 	// the channel a fresh allowance.
-	if originChannel.TokenLimitDay > 0 && channel.TokenLimitDay == 0 ||
-		originChannel.TokenLimitWeek > 0 && channel.TokenLimitWeek == 0 ||
-		originChannel.TokenLimitMonth > 0 && channel.TokenLimitMonth == 0 {
+	liftedLimit := false
+	for _, limit := range []struct {
+		field  string
+		origin int64
+	}{
+		{"token_limit_day", originChannel.TokenLimitDay},
+		{"token_limit_week", originChannel.TokenLimitWeek},
+		{"token_limit_month", originChannel.TokenLimitMonth},
+	} {
+		value, submitted := requestedTokenLimits[limit.field]
+		if !submitted || limit.origin <= 0 {
+			continue
+		}
+		if cleared, _ := value.(int64); cleared == 0 {
+			liftedLimit = true
+			break
+		}
+	}
+	if liftedLimit {
 		if err := model.ResetChannelTokenWindow(channel.Id); err != nil {
 			common.SysLog(common.LogText("failed to reset channel token window: channel_id=%d, error=%v", channel.Id, err.Error()))
 		}

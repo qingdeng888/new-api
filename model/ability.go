@@ -215,9 +215,16 @@ func filterAbilitiesByConstraints(abilities []Ability, modelName string, filters
 		channelsByID[channel.Id] = channel
 	}
 
+	// A channel that used up a token window is dropped here as well as in the
+	// cached path, so the model it serves is unavailable until the window
+	// resets no matter which selection path runs.
+	now := common.NowInBeijing()
 	filtered := make([]Ability, 0, len(abilities))
 	for _, ability := range abilities {
 		channel := channelsByID[ability.ChannelId]
+		if exceeded, _ := ChannelExceedsTokenLimitFromRow(channel, now); exceeded {
+			continue
+		}
 		if ok, _ := ChannelSatisfiesFilters(channel, modelName, filters); ok {
 			filtered = append(filtered, ability)
 		}

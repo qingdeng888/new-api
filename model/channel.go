@@ -800,6 +800,31 @@ func (channel *Channel) Insert() error {
 // Update writes an edited channel, all but its key: a key changes only through
 // UpdateChannelLocked, so an edit never writes back a key a refresh replaced
 // after the edit read it.
+// UpdateChannelTokenLimits writes the token limit columns from a map, so a
+// limit set back to zero is stored. Channel.Update builds its statement from a
+// struct, and GORM skips zero values there, which would silently keep the old
+// limit and make "cancel the limit" impossible.
+func UpdateChannelTokenLimits(channelID int, updates map[string]any) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	allowed := map[string]struct{}{
+		"token_limit_day":   {},
+		"token_limit_week":  {},
+		"token_limit_month": {},
+	}
+	filtered := make(map[string]any, len(updates))
+	for key, value := range updates {
+		if _, ok := allowed[key]; ok {
+			filtered[key] = value
+		}
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	return DB.Model(&Channel{}).Where("id = ?", channelID).Updates(filtered).Error
+}
+
 func (channel *Channel) Update() error {
 	// If this is a multi-key channel, recalculate MultiKeySize based on the stored key list to avoid inconsistency after editing keys
 	if channel.ChannelInfo.IsMultiKey {

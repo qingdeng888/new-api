@@ -2,6 +2,7 @@ package model
 
 import (
 	"sync"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 
@@ -144,6 +145,48 @@ func ChannelExceedsTokenLimit(channel *Channel) (bool, string) {
 		return true, window
 	}
 	if exceeded, window := over(channel.TokenLimitMonth, month, common.ChannelQuotaWindowMonth, channel.TokenWindowMonth); exceeded {
+		return true, window
+	}
+	return false, ""
+}
+
+// ChannelExceedsTokenLimitFromRow reports whether a stored channel row has used
+// up a token window, comparing the stored counters against the window open now.
+// The database selection path loads rows straight from the table and has no
+// cache mirror to consult, so it judges the row it already holds; a window that
+// ended while the process was down therefore reads as empty here too.
+func ChannelExceedsTokenLimitFromRow(channel *Channel, now time.Time) (bool, string) {
+	if channel == nil {
+		return false, ""
+	}
+	if channel.TokenLimitDay <= 0 && channel.TokenLimitWeek <= 0 && channel.TokenLimitMonth <= 0 {
+		return false, ""
+	}
+
+	exceeded := func(limit int64, used int64, windowKey string, storedWindow string) (bool, string) {
+		if limit <= 0 {
+			return false, ""
+		}
+		start, ok := common.ChannelQuotaWindowStart(windowKey, now)
+		if !ok {
+			return false, ""
+		}
+		if storedWindow != "" && storedWindow != start.Name {
+			return false, ""
+		}
+		if used >= limit {
+			return true, windowKey
+		}
+		return false, ""
+	}
+
+	if hit, window := exceeded(channel.TokenLimitDay, channel.TokenUsedDay, common.ChannelQuotaWindowDay, channel.TokenWindowDay); hit {
+		return true, window
+	}
+	if hit, window := exceeded(channel.TokenLimitWeek, channel.TokenUsedWeek, common.ChannelQuotaWindowWeek, channel.TokenWindowWeek); hit {
+		return true, window
+	}
+	if hit, window := exceeded(channel.TokenLimitMonth, channel.TokenUsedMonth, common.ChannelQuotaWindowMonth, channel.TokenWindowMonth); hit {
 		return true, window
 	}
 	return false, ""

@@ -51,11 +51,11 @@ func setupChannelTokenUsageDB(t *testing.T, dialect string) *gorm.DB {
 	t.Cleanup(func() {
 		DB = previousDB
 		common.SetMainDatabaseType(previousType)
-		assert.NoError(t, db.Migrator().DropTable(&Channel{}))
+		assert.NoError(t, db.Migrator().DropTable(&Channel{}, &Ability{}))
 		assert.NoError(t, sqlDB.Close())
 	})
 
-	require.NoError(t, db.AutoMigrate(&Channel{}))
+	require.NoError(t, db.AutoMigrate(&Channel{}, &Ability{}))
 	return db
 }
 
