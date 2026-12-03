@@ -60,6 +60,8 @@ export function usePricingData(enabled = true) {
         vendor_icon: vendor?.icon,
         vendor_description: vendor?.description,
         group_ratio: data.group_ratio,
+        // The price helpers read the refinement from the model itself, so it is
+        // attached here exactly like group_ratio.
         group_price_ratio: data.group_price_ratio,
       }
     })
