@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
+import { formatGroupPriceRatios } from '@/lib/group-price-ratio'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
@@ -37,7 +38,10 @@ import {
   isUnconfiguredTaskUsageModel,
 } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
-import { isTokenBasedModel } from '../lib/model-helpers'
+import {
+  getDisplayComponentRatios,
+  isTokenBasedModel,
+} from '../lib/model-helpers'
 import { withBasePricing } from '../lib/plugin-pricing'
 import { formatPrice, formatRequestPrice } from '../lib/price'
 import { taskPriceLabel, taskUsageUnitLabel } from '../lib/task-price-display'
@@ -86,6 +90,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         model,
         props.selectedGroup
       ),
+      componentRatios: getDisplayComponentRatios(model, props.selectedGroup),
     }),
     [
       model,
@@ -109,6 +114,11 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [model, dynamicPriceOptions, currency]
   )
+  const groupPriceRatioText = formatGroupPriceRatios(
+    getDisplayComponentRatios(model, props.selectedGroup),
+    t
+  )
+
   let priceSummary: ReactNode
   if (dynamicSummary) {
     const cacheReadEntries = dynamicSummary.secondaryEntries.filter(
@@ -346,6 +356,14 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           <div className='grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-x-3 gap-y-2'>
             {priceSummary}
           </div>
+          {/* When the selected group refines its multiplier per component, the
+              prices above already use each component's own value; naming them
+              keeps the difference visible. */}
+          {groupPriceRatioText && (
+            <span className='text-muted-foreground block text-[11px] tabular-nums'>
+              {t('Price ratios')}: {groupPriceRatioText}
+            </span>
+          )}
         </div>
         {(groups.length > 0 || endpoints.length > 0) && (
           <dl

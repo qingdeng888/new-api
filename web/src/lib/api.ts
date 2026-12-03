@@ -60,7 +60,15 @@ export async function getUserModels(): Promise<{
 export async function getUserGroups(): Promise<{
   success: boolean
   message?: string
-  data?: Record<string, { desc: string; ratio: number | string }>
+  data?: Record<
+    string,
+    {
+      desc: string
+      ratio: number | string
+      /** Refined multipliers this group applies per price component. */
+      price_ratios?: Record<string, number>
+    }
+  >
 }> {
   const res = await api.get('/api/user/self/groups')
   return res.data

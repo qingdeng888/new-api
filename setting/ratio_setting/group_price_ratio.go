@@ -161,3 +161,40 @@ func ResolveGroupPriceRatios(userGroup, usingGroup string) (float64, map[string]
 	}
 	return specialRatio, priceRatios
 }
+
+// GetRefinedGroupPriceRatios returns only the components a group explicitly
+// refines, already scaled by an optional user-group special ratio. A component
+// that is absent from the result falls back to the group's total ratio, so a
+// caller can render a breakdown without listing every component.
+func GetRefinedGroupPriceRatios(userGroup, usingGroup string) map[string]float64 {
+	setting := GetGroupRatioSetting()
+	if setting.GroupPriceRatio == nil {
+		return nil
+	}
+	stored, ok := setting.GroupPriceRatio.Get(usingGroup)
+	if !ok || len(stored) == 0 {
+		return nil
+	}
+
+	totalRatio := GetGroupRatio(usingGroup)
+	specialRatio, hasSpecial := GetGroupGroupRatio(userGroup, usingGroup)
+
+	refined := make(map[string]float64, len(stored))
+	for component, ratio := range stored {
+		if !IsGroupPriceComponent(component) || !isValidGroupPriceRatio(ratio) {
+			continue
+		}
+		if hasSpecial {
+			if totalRatio > 0 {
+				ratio = ratio * (specialRatio / totalRatio)
+			} else {
+				ratio = specialRatio
+			}
+		}
+		refined[component] = ratio
+	}
+	if len(refined) == 0 {
+		return nil
+	}
+	return refined
+}

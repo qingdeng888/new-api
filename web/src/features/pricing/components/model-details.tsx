@@ -56,6 +56,7 @@ import {
   getSuccessRateTextClass,
 } from '@/features/performance-metrics/lib/format'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
+import { formatGroupPriceRatios } from '@/lib/group-price-ratio'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
@@ -79,7 +80,11 @@ import {
   type DynamicPriceEntry,
 } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
-import { getAvailableGroups, isTokenBasedModel } from '../lib/model-helpers'
+import {
+  getAvailableGroups,
+  getDisplayComponentRatios,
+  isTokenBasedModel,
+} from '../lib/model-helpers'
 import {
   withBasePricing,
   withOrdinaryPricing,
@@ -1213,6 +1218,7 @@ function ProviderGroupPricingSection(
             priceRate: props.priceRate,
             usdExchangeRate: props.usdExchangeRate,
             groupRatioMultiplier: ratio,
+            componentRatios: getDisplayComponentRatios(props.model, group),
             usageSchema: props.model.billing_usage_schema,
           }),
         ] as const
@@ -1228,6 +1234,10 @@ function ProviderGroupPricingSection(
         <div className='space-y-3'>
           {availableGroups.map((group) => {
             const ratio = props.groupRatio[group] || 1
+            const groupPriceRatioText = formatGroupPriceRatios(
+              getDisplayComponentRatios(props.model, group),
+              t
+            )
             const formattedPricesByTier =
               formattedPricesByGroup.get(group) ??
               new Map<DynamicPricingTier, Map<string, string>>()
@@ -1236,8 +1246,15 @@ function ProviderGroupPricingSection(
               <div key={group} className='overflow-hidden rounded-lg border'>
                 <div className='bg-muted/20 flex items-center justify-between gap-3 border-b px-3 py-2'>
                   <GroupBadge group={group} size='sm' />
-                  <span className='text-muted-foreground font-mono text-xs'>
-                    {ratio}x
+                  <span className='text-muted-foreground flex flex-wrap items-baseline justify-end gap-x-2 font-mono text-xs tabular-nums'>
+                    <span>{ratio}x</span>
+                    {/* The refined components this group charges instead of its
+                        total multiplier, so the per-price figures are traceable. */}
+                    {groupPriceRatioText && (
+                      <span className='text-muted-foreground/70'>
+                        {groupPriceRatioText}
+                      </span>
+                    )}
                   </span>
                 </div>
                 <StaticDataTable

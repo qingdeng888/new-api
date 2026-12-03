@@ -35,6 +35,10 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { useMediaQuery } from '@/hooks'
+import {
+  formatGroupPriceRatios,
+  type GroupPriceRatios,
+} from '@/lib/group-price-ratio'
 import { cn } from '@/lib/utils'
 
 import {
@@ -48,6 +52,8 @@ export type ApiKeyGroupOption = {
   label: string
   desc?: string
   ratio?: number | string
+  /** Refined multipliers this group applies per price component. */
+  priceRatios?: GroupPriceRatios
 }
 
 type ApiKeyGroupComboboxProps = {
@@ -71,6 +77,9 @@ export function ApiKeyGroupCombobox({
   const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const selectedOption = options.find((option) => option.value === value)
   const isAutoSelected = selectedOption?.value === 'auto'
+  const selectedPriceRatioText = selectedOption?.priceRatios
+    ? formatGroupPriceRatios(selectedOption.priceRatios, t)
+    : ''
 
   const filteredOptions = useMemo(() => {
     const search = searchValue.trim().toLowerCase()
@@ -82,10 +91,13 @@ export function ApiKeyGroupCombobox({
         option.value.toLowerCase().includes(search) ||
         option.label.toLowerCase().includes(search) ||
         option.desc?.toLowerCase().includes(search) ||
-        ratioText.includes(search)
+        ratioText.includes(search) ||
+        formatGroupPriceRatios(option.priceRatios, t)
+          .toLowerCase()
+          .includes(search)
       )
     })
-  }, [options, searchValue])
+  }, [options, searchValue, t])
 
   const handleSelect = (selectedValue: string) => {
     onValueChange(selectedValue)
@@ -126,6 +138,11 @@ export function ApiKeyGroupCombobox({
             {selectedOption?.desc && (
               <span className='text-muted-foreground block truncate text-[11px] sm:text-xs'>
                 {selectedOption.desc}
+              </span>
+            )}
+            {selectedPriceRatioText && (
+              <span className='text-muted-foreground block truncate text-[11px] tabular-nums sm:text-xs'>
+                {selectedPriceRatioText}
               </span>
             )}
           </span>
@@ -194,6 +211,11 @@ export function ApiKeyGroupCombobox({
                       {option.desc && (
                         <span className='text-muted-foreground block truncate text-xs'>
                           {option.desc}
+                        </span>
+                      )}
+                      {option.priceRatios && (
+                        <span className='text-muted-foreground block truncate text-xs tabular-nums'>
+                          {formatGroupPriceRatios(option.priceRatios, t)}
                         </span>
                       )}
                     </span>

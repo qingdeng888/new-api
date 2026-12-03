@@ -44,6 +44,10 @@ func GetPricing(c *gin.Context) {
 	usableGroup := service.GetUserUsableGroups(userGroup)
 	pricing := filterPricingByUsableGroups(model.GetPricing(), usableGroup)
 	groupRatio := ratio_setting.GetGroupRatioCopy()
+	// The refined multipliers travel with the total so the console can show and
+	// apply each price component's own multiplier. Only explicit components are
+	// listed; a missing one uses the total ratio.
+	groupPriceRatio := make(map[string]map[string]float64)
 	for group := range groupRatio {
 		if _, ok := usableGroup[group]; !ok {
 			delete(groupRatio, group)
@@ -54,6 +58,9 @@ func GetPricing(c *gin.Context) {
 				groupRatio[group] = ratio
 			}
 		}
+		if refined := ratio_setting.GetRefinedGroupPriceRatios(userGroup, group); refined != nil {
+			groupPriceRatio[group] = refined
+		}
 	}
 
 	c.JSON(200, gin.H{
@@ -61,6 +68,7 @@ func GetPricing(c *gin.Context) {
 		"data":               pricing,
 		"vendors":            model.GetVendors(),
 		"group_ratio":        groupRatio,
+		"group_price_ratio":  groupPriceRatio,
 		"usable_group":       usableGroup,
 		"supported_endpoint": model.GetSupportedEndpointMap(),
 		"auto_groups":        service.GetUserAutoGroup(userGroup),

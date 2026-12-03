@@ -935,6 +935,13 @@ export const STATIC_I18N_KEYS = [
   'Claude Code',
   'DeepSeek Harness',
   'Hermes',
+  // Short price-component labels handed to t() from
+  // GROUP_PRICE_RATIO_LABELS when a group refines its multiplier.
+  'Input',
+  'Completion',
+  'Cache read',
+  'Cache write',
+  'Per-call',
   // Price-ratio labels and descriptions handed to t() from
   // GROUP_PRICE_COMPONENTS.
   'Input price ratio',

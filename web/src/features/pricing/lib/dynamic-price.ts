@@ -17,6 +17,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
+import {
+  multiplierForComponent,
+  type GroupPriceRatioKey,
+  type GroupPriceRatios,
+} from '@/lib/group-price-ratio'
 
 import { TOKEN_UNIT_DIVISORS } from '../constants'
 import type {
@@ -59,6 +64,11 @@ export type DynamicPriceOptions = {
   priceRate?: number
   usdExchangeRate?: number
   groupRatioMultiplier?: number
+  /**
+   * Refined multipliers for the displayed group. A component absent here uses
+   * groupRatioMultiplier, so an unrefined group bills and displays as before.
+   */
+  componentRatios?: GroupPriceRatios
   usageSchema?: BillingUsageSchema
   now?: Date
 }
@@ -205,11 +215,27 @@ function applyRechargeRate(
   return (price * priceRate) / usdExchangeRate
 }
 
+/** Maps a billing variable to the price component its group multiplier refines. */
+export function componentForBillingKey(
+  key: string,
+  side?: string
+): GroupPriceRatioKey {
+  if (key === 'cr') return 'cache_read'
+  if (key.startsWith('cc')) return 'cache_write'
+  if (side === 'output') return 'completion'
+  return 'input'
+}
+
 export function formatDynamicUnitPrice(
   valuePerMillionTokens: number,
-  options: DynamicPriceOptions
+  options: DynamicPriceOptions,
+  component: GroupPriceRatioKey = 'input'
 ): string {
-  const groupRatio = options.groupRatioMultiplier ?? 1
+  const groupRatio = multiplierForComponent(
+    options.componentRatios,
+    component,
+    options.groupRatioMultiplier ?? 1
+  )
   const priceRate = options.priceRate ?? 1
   const usdExchangeRate = options.usdExchangeRate ?? 1
   const priceUSD =
@@ -232,9 +258,17 @@ export function formatDynamicUnitPrice(
 
 export function formatTaskUsageUnitPrice(
   valuePerUnit: number,
-  options: DynamicPriceOptions
+  options: DynamicPriceOptions,
+  component?: GroupPriceRatioKey
 ): string {
-  const groupRatio = options.groupRatioMultiplier ?? 1
+  const groupRatio =
+    component === undefined
+      ? (options.groupRatioMultiplier ?? 1)
+      : multiplierForComponent(
+          options.componentRatios,
+          component,
+          options.groupRatioMultiplier ?? 1
+        )
   const priceRate = options.priceRate ?? 1
   const usdExchangeRate = options.usdExchangeRate ?? 1
   const priceUSD = valuePerUnit * groupRatio
@@ -304,7 +338,11 @@ export function getDynamicPriceEntries(
         shortLabel: tier.imageCount ? 'Per image' : 'Per-call',
         labelKind: 'i18n',
         value: tier.fixedPrice,
-        formatted: formatTaskUsageUnitPrice(tier.fixedPrice, options),
+        formatted: formatTaskUsageUnitPrice(
+          tier.fixedPrice,
+          options,
+          'per_call'
+        ),
         unit: tier.imageCount ? 'image' : 'request',
       },
     ]
@@ -364,6 +402,7 @@ export function getDynamicPriceEntries(
       return []
     }
 
+    const component = componentForBillingKey(variable.key, variable.side)
     const { label, shortLabel } = getCachePriceLabels(variable, cacheMode)
     return [
       {
@@ -373,7 +412,7 @@ export function getDynamicPriceEntries(
         shortLabel,
         labelKind: 'i18n' as const,
         value,
-        formatted: formatDynamicUnitPrice(value, options),
+        formatted: formatDynamicUnitPrice(value, options, component),
         unit: 'token' as const,
         variable,
       },

@@ -16,6 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import {
+  parseGroupPriceRatios,
+  type GroupPriceRatios,
+} from '@/lib/group-price-ratio'
+
 import { EXCLUDED_GROUPS, FILTER_ALL, QUOTA_TYPE_VALUES } from '../constants'
 import type { PricingModel } from '../types'
 
@@ -48,6 +53,20 @@ export function getConfiguredGroupRatio(
 ): number {
   const ratio = groupRatio[group]
   return typeof ratio === 'number' && Number.isFinite(ratio) ? ratio : 1
+}
+
+/**
+ * Resolve the refined multipliers of the group whose price the square is
+ * showing. Without a specific group selected the square compares across groups,
+ * where a per-component refinement has no single meaning, so it returns
+ * undefined and the display keeps using the total ratio.
+ */
+export function getDisplayComponentRatios(
+  model: PricingModel,
+  selectedGroup?: string
+): GroupPriceRatios | undefined {
+  if (!selectedGroup || selectedGroup === FILTER_ALL) return undefined
+  return parseGroupPriceRatios(model.group_price_ratio?.[selectedGroup])
 }
 
 /**

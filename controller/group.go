@@ -34,10 +34,14 @@ func GetUserGroups(c *gin.Context) {
 	for groupName, _ := range ratio_setting.GetGroupRatioCopy() {
 		// UserUsableGroups contains the groups that the user can use
 		if desc, ok := userUsableGroups[groupName]; ok {
-			usableGroups[groupName] = map[string]any{
+			entry := map[string]any{
 				"ratio": service.GetUserGroupRatio(userGroup, groupName),
 				"desc":  desc,
 			}
+			if refined := ratio_setting.GetRefinedGroupPriceRatios(userGroup, groupName); refined != nil {
+				entry["price_ratios"] = refined
+			}
+			usableGroups[groupName] = entry
 		}
 	}
 	if _, ok := userUsableGroups["auto"]; ok {
