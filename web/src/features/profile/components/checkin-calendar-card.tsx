@@ -125,6 +125,11 @@ export function CheckinCalendarCard({
   // The day's allowance is shared by every user, so the card must show it as
   // gone rather than let a check-in fail on the server.
   const dailyExhausted = checkinData?.daily_exhausted === true
+  // A cap of zero or absent means the operator left the total uncapped, in
+  // which case there is nothing to report and no cell is shown.
+  const dailyQuotaLimit = checkinData?.daily_quota_limit ?? 0
+  const dailyQuotaUsed = checkinData?.daily_quota_used ?? 0
+  const showDailyQuota = dailyQuotaLimit > 0
 
   useEffect(() => {
     if (initialLoaded) return
@@ -350,7 +355,12 @@ export function CheckinCalendarCard({
         {!collapsed ? (
           <>
             {/* Stats */}
-            <div className='grid grid-cols-3 gap-px border-b'>
+            <div
+              className={cn(
+                'grid gap-px border-b',
+                showDailyQuota ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+              )}
+            >
               <div className='bg-card p-3 text-center sm:p-5'>
                 <div className='text-xl font-semibold tracking-tight tabular-nums sm:text-2xl'>
                   {checkinData?.stats?.total_checkins || 0}
@@ -380,6 +390,30 @@ export function CheckinCalendarCard({
                   {t('Total earned')}
                 </div>
               </div>
+              {showDailyQuota && (
+                <div className='bg-card p-3 text-center sm:p-5'>
+                  <div
+                    className={cn(
+                      'text-xl font-semibold tracking-tight tabular-nums sm:text-2xl',
+                      dailyExhausted && 'text-destructive'
+                    )}
+                  >
+                    {formatQuotaWithCurrency(dailyQuotaUsed, {
+                      digitsLarge: 0,
+                    })}
+                  </div>
+                  <div className='text-muted-foreground mt-0.5 text-[10px] font-medium sm:mt-1 sm:text-xs'>
+                    {dailyExhausted ? t('Claimed today (used up)') : t('Claimed today')}
+                  </div>
+                  <div className='text-muted-foreground/70 mt-0.5 text-[10px] tabular-nums'>
+                    {t('of {{limit}}', {
+                      limit: formatQuotaWithCurrency(dailyQuotaLimit, {
+                        digitsLarge: 0,
+                      }),
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Calendar */}

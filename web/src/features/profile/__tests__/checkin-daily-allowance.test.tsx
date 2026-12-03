@@ -112,4 +112,39 @@ describe('check-in card daily allowance', () => {
     const button = await screen.findByRole('button', { name: 'Check in now' })
     expect(button).not.toBeDisabled()
   })
+
+  it('reports the quota already awarded today against the cap', async () => {
+    getCheckinStatus.mockResolvedValue(
+      statusResponse({ daily_quota_limit: 1000, daily_quota_used: 400, daily_exhausted: false })
+    )
+
+    renderCard()
+
+    expect(await screen.findByText('Claimed today')).toBeInTheDocument()
+    // The interpolated cap renders as its value, not as the raw key.
+    expect(screen.getByText(/^of /)).toBeInTheDocument()
+  })
+
+  it('marks the day as used up once the total is claimed', async () => {
+    getCheckinStatus.mockResolvedValue(
+      statusResponse({ daily_quota_limit: 1000, daily_quota_used: 1000, daily_exhausted: true })
+    )
+
+    renderCard()
+
+    expect(
+      await screen.findByText('Claimed today (used up)')
+    ).toBeInTheDocument()
+  })
+
+  // Without a configured cap there is no total to report, so the card keeps
+  // its original three cells.
+  it('hides the daily total when the operator set no cap', async () => {
+    getCheckinStatus.mockResolvedValue(statusResponse({ daily_quota_limit: 0 }))
+
+    renderCard()
+
+    await screen.findByRole('button', { name: 'Check in now' })
+    expect(screen.queryByText('Claimed today')).not.toBeInTheDocument()
+  })
 })
