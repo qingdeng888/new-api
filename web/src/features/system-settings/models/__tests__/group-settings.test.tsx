@@ -43,7 +43,7 @@ const defaults = {
   MaxTokenAutoGroups: 5,
   DefaultUseAutoGroup: false,
   GroupSpecialUsableGroup: '{}',
-  'group_ratio_setting.group_client_limits': '{}',
+  GroupClientLimits: '{}',
 }
 
 const schema = z.object({
@@ -55,7 +55,7 @@ const schema = z.object({
   MaxTokenAutoGroups: positiveIntegerSchema('Enter a positive integer'),
   DefaultUseAutoGroup: z.boolean(),
   GroupSpecialUsableGroup: z.string(),
-  'group_ratio_setting.group_client_limits': z.string(),
+  GroupClientLimits: z.string(),
 })
 
 function Fixture(props: {
@@ -343,5 +343,32 @@ describe('group settings workspace', () => {
     expect(
       screen.getAllByRole('textbox', { name: 'Group description' })[1]
     ).toHaveValue('Updated description')
+  })
+
+  // Regression: the client limit used to be keyed by a dotted name, which
+  // React Hook Form reads as a nested path, so the value never reached the
+  // submit handler and the restriction was silently dropped.
+  it('saves the client restriction chosen in the pricing table', async () => {
+    const user = userEvent.setup()
+    const saved: Array<typeof defaults> = []
+    render(
+      <Fixture
+        onSave={async (values) => {
+          saved.push(values)
+        }}
+      />
+    )
+
+    await user.click(
+      screen.getAllByRole('button', { name: 'Edit client restrictions' })[0]
+    )
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'DeepSeek Harness' })
+    )
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await user.click(screen.getByRole('button', { name: 'Save group settings' }))
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0].GroupClientLimits).toContain('deepseek_harness')
   })
 })

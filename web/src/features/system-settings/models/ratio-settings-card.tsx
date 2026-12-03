@@ -146,7 +146,7 @@ const createGroupSchema = (t: Translate) =>
     MaxTokenAutoGroups: positiveIntegerSchema(t('Enter a positive integer')),
     DefaultUseAutoGroup: z.boolean(),
     GroupSpecialUsableGroup: createJsonStringField(t),
-    'group_ratio_setting.group_client_limits': createJsonStringField(t),
+    GroupClientLimits: createJsonStringField(t),
   })
 
 type ModelFormValues = z.infer<ReturnType<typeof createModelSchema>>
@@ -255,9 +255,7 @@ export function RatioSettingsCard({
     GroupSpecialUsableGroup: normalizeJsonString(
       groupDefaults.GroupSpecialUsableGroup
     ),
-    'group_ratio_setting.group_client_limits': normalizeJsonString(
-      groupDefaults['group_ratio_setting.group_client_limits']
-    ),
+    GroupClientLimits: normalizeJsonString(groupDefaults.GroupClientLimits),
   })
   const modelSchema = useMemo(() => createModelSchema(t), [t])
   const groupSchema = useMemo(() => createGroupSchema(t), [t])
@@ -296,9 +294,7 @@ export function RatioSettingsCard({
       GroupSpecialUsableGroup: formatJsonForTextarea(
         groupDefaults.GroupSpecialUsableGroup
       ),
-      'group_ratio_setting.group_client_limits': formatJsonForTextarea(
-        groupDefaults['group_ratio_setting.group_client_limits']
-      ),
+      GroupClientLimits: formatJsonForTextarea(groupDefaults.GroupClientLimits),
     },
   })
 
@@ -351,9 +347,7 @@ export function RatioSettingsCard({
       GroupSpecialUsableGroup: normalizeJsonString(
         groupDefaults.GroupSpecialUsableGroup
       ),
-      'group_ratio_setting.group_client_limits': normalizeJsonString(
-        groupDefaults['group_ratio_setting.group_client_limits']
-      ),
+      GroupClientLimits: normalizeJsonString(groupDefaults.GroupClientLimits),
     }
 
     groupForm.reset({
@@ -366,9 +360,7 @@ export function RatioSettingsCard({
       GroupSpecialUsableGroup: formatJsonForTextarea(
         groupDefaults.GroupSpecialUsableGroup
       ),
-      'group_ratio_setting.group_client_limits': formatJsonForTextarea(
-        groupDefaults['group_ratio_setting.group_client_limits']
-      ),
+      GroupClientLimits: formatJsonForTextarea(groupDefaults.GroupClientLimits),
     })
   }, [groupDefaults, groupForm])
 
@@ -435,15 +427,16 @@ export function RatioSettingsCard({
         GroupSpecialUsableGroup: normalizeJsonString(
           values.GroupSpecialUsableGroup
         ),
-        'group_ratio_setting.group_client_limits': normalizeJsonString(
-          values['group_ratio_setting.group_client_limits']
-        ),
+        GroupClientLimits: normalizeJsonString(values.GroupClientLimits),
       }
 
       // Map form field names to API keys (most are 1:1, except GroupSpecialUsableGroup)
       const apiKeyMap: Record<string, string> = {
         GroupSpecialUsableGroup:
           'group_ratio_setting.group_special_usable_group',
+        // The form field cannot carry a dot: React Hook Form reads a dotted
+        // name as a nested path and the value never reaches the submit handler.
+        GroupClientLimits: 'group_ratio_setting.group_client_limits',
       }
 
       const updates = (

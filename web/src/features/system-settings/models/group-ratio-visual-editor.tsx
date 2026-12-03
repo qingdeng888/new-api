@@ -548,10 +548,7 @@ function GroupPricingTable({
       onChange('GroupRatio', serialized.GroupRatio)
       onChange('UserUsableGroups', serialized.UserUsableGroups)
       onChange('TopupGroupRatio', serialized.TopupGroupRatio)
-      onChange(
-        'group_ratio_setting.group_client_limits',
-        serialized.GroupClientLimits
-      )
+      onChange('GroupClientLimits', serialized.GroupClientLimits)
     },
     [onChange]
   )
