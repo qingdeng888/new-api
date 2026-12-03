@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import {
+  GROUP_PRICE_RATIO_KEYS,
   parseGroupPriceRatios,
   type GroupPriceRatios,
 } from '@/lib/group-price-ratio'
@@ -65,8 +66,32 @@ export function getDisplayComponentRatios(
   model: PricingModel,
   selectedGroup?: string
 ): GroupPriceRatios | undefined {
-  if (!selectedGroup || selectedGroup === FILTER_ALL) return undefined
-  return parseGroupPriceRatios(model.group_price_ratio?.[selectedGroup])
+  if (selectedGroup && selectedGroup !== FILTER_ALL) {
+    return parseGroupPriceRatios(model.group_price_ratio?.[selectedGroup])
+  }
+
+  // Without a specific group the square shows the best price available to the
+  // viewer, which is the minimum of each component across the model's groups. A
+  // group that does not refine a component contributes its total ratio, so a
+  // refined group cannot hide behind an unrefined one.
+  const groups = Array.isArray(model.enable_groups) ? model.enable_groups : []
+  if (groups.length === 0) return undefined
+
+  const groupRatio = model.group_ratio || {}
+  const refined: GroupPriceRatios = {}
+  for (const component of GROUP_PRICE_RATIO_KEYS) {
+    let min = Number.POSITIVE_INFINITY
+    for (const group of groups) {
+      const explicit = model.group_price_ratio?.[group]?.[component]
+      const value =
+        typeof explicit === 'number' && Number.isFinite(explicit)
+          ? explicit
+          : getConfiguredGroupRatio(groupRatio, group)
+      if (value < min) min = value
+    }
+    if (Number.isFinite(min)) refined[component] = min
+  }
+  return Object.keys(refined).length > 0 ? refined : undefined
 }
 
 /**

@@ -166,11 +166,34 @@ describe('formatPrice applies the component multiplier', () => {
     )
   })
 
-  // Without a selected group the square compares across groups, where a
-  // per-component refinement has no single meaning.
-  test('keeps the total multiplier when no group is selected', () => {
+  // Without a selected group the square shows the best price available, which
+  // is now the minimum of each component rather than the minimum total.
+  test('uses the cheapest component across the groups when none is selected', () => {
     expect(formatPrice(baseModel, 'input', 'M', false, 1, 1, undefined)).toBe(
-      formatPrice(flat(2), 'input', 'M', false, 1, 1, undefined)
+      formatPrice(flat(1), 'input', 'M', false, 1, 1, undefined)
+    )
+    expect(formatPrice(baseModel, 'cache', 'M', false, 1, 1, undefined)).toBe(
+      formatPrice(flat(0.5), 'cache', 'M', false, 1, 1, undefined)
+    )
+  })
+
+  // A group that does not refine a component competes with its total ratio, so
+  // a refined group cannot make that component look cheaper than it is.
+  test('lets an unrefined group compete with its total ratio', () => {
+    const twoGroups = {
+      ...baseModel,
+      enable_groups: ['vip', 'basic'],
+      group_ratio: { vip: 2, basic: 0.4 },
+      group_price_ratio: { vip: { input: 1 } },
+    } as unknown as PricingModel
+
+    // input: min(1 from vip, 0.4 from basic) = 0.4
+    expect(formatPrice(twoGroups, 'input', 'M', false, 1, 1, undefined)).toBe(
+      formatPrice(flat(0.4), 'input', 'M', false, 1, 1, undefined)
+    )
+    // completion is not refined by vip, so it compares 2 against 0.4.
+    expect(formatPrice(twoGroups, 'output', 'M', false, 1, 1, undefined)).toBe(
+      formatPrice(flat(0.4), 'output', 'M', false, 1, 1, undefined)
     )
   })
 })
