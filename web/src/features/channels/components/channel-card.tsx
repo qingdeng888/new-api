@@ -27,6 +27,7 @@ import { CHANNEL_STATUS } from '../constants'
 import { isTagAggregateRow, parseGroupsList } from '../lib'
 import type { Channel } from '../types'
 import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
+import { ChannelTokenUsageSummary } from './channel-token-usage-summary'
 import { useChannels } from './channels-provider'
 
 const SENSITIVE_MASK = '••••'
@@ -155,6 +156,13 @@ function ChannelCardComponent({
             </dl>
           </div>
         </StatusBadgeTypeContext.Provider>
+
+        {!isTagRow && (
+          <ChannelTokenUsageSummary
+            channel={row.original}
+            labelClassName={labelClass}
+          />
+        )}
 
         {/* Groups retain their compact, full-width footer. */}
         <div className='min-w-0'>

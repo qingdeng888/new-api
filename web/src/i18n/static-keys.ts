@@ -947,6 +947,9 @@ export const STATIC_I18N_KEYS = [
   'Multiplier applied to cache writes',
   'Per-call price ratio',
   'Multiplier applied to a fixed price per request',
+  // Token window tooltip on a channel card; starts with a placeholder so the
+  // scanner cannot pick it up from the call site.
+  '{{window}} window: {{used}} of {{limit}} tokens used',
   // Channel priority ordering API errors.
   'Channel priorities changed. Refresh and try again.',
   'Invalid channel priority move',
