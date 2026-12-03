@@ -476,6 +476,36 @@ func TestRunChannelTestWorkersStopsAfterCancellation(t *testing.T) {
 	assert.Equal(t, []int{0}, progress)
 }
 
+func TestUpdateChannelResponseReturnsClearedTokenLimit(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	channel := &model.Channel{
+		Type:          constant.ChannelTypeOpenAI,
+		Name:          "limited channel",
+		Key:           "sk-test",
+		Models:        "gpt-4o",
+		Group:         "default",
+		Status:        common.ChannelStatusEnabled,
+		TokenLimitDay: 100,
+	}
+	require.NoError(t, db.Create(channel).Error)
+
+	body := fmt.Sprintf(`{"id":%d,"type":%d,"name":%q,"key":%q,"models":%q,"group":%q,"token_limit_day":0}`,
+		channel.Id, channel.Type, channel.Name, channel.Key, channel.Models, channel.Group)
+	response, raw := callChannelAPI(t, UpdateChannel, http.MethodPut, "/api/channel", body)
+	require.True(t, response.Success, raw)
+
+	var result struct {
+		TokenLimitDay int64 `json:"token_limit_day"`
+	}
+	require.NoError(t, common.Unmarshal(response.Data, &result))
+	assert.Zero(t, result.TokenLimitDay,
+		"the successful update response must reflect that the limit was cleared")
+
+	var stored model.Channel
+	require.NoError(t, db.First(&stored, channel.Id).Error)
+	assert.Zero(t, stored.TokenLimitDay)
+}
+
 func TestTestAllChannelsRejectsExistingActiveTask(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.SystemTask{}, &model.SystemTaskLock{}))

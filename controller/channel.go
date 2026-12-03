@@ -1496,6 +1496,17 @@ func UpdateChannel(c *gin.Context) {
 			common.ApiError(c, err)
 			return
 		}
+		// Channel.Update reloads the row before these explicit-zero writes, so
+		// mirror each successful update into the response object as well.
+		if value, submitted := requestedTokenLimits["token_limit_day"]; submitted {
+			channel.TokenLimitDay = value.(int64)
+		}
+		if value, submitted := requestedTokenLimits["token_limit_week"]; submitted {
+			channel.TokenLimitWeek = value.(int64)
+		}
+		if value, submitted := requestedTokenLimits["token_limit_month"]; submitted {
+			channel.TokenLimitMonth = value.(int64)
+		}
 	}
 
 	// Lifting a limit takes effect on the next request rather than at the next
