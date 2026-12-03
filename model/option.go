@@ -240,6 +240,9 @@ func validateOptionValue(key string, value string) error {
 	if key == legacyAccessTokenRetireAtKey {
 		return errLegacyRetireAtReadOnly
 	}
+	if key == "group_ratio_setting.group_client_limits" {
+		return ratio_setting.CheckGroupClientLimits(value)
+	}
 	if err := operation_setting.ValidateQuotaOption(key, value); err != nil {
 		return err
 	}
@@ -721,6 +724,15 @@ func updateOptionMap(key string, value string) (err error) {
 func handleConfigUpdate(key, value string) bool {
 	if key == operation_setting.ToolPriceOptionKey {
 		operation_setting.LoadToolPricesFromJSONString(value)
+		return true
+	}
+
+	if key == "group_ratio_setting.group_client_limits" {
+		// Normalize the stored value so only supported clients are kept and an
+		// entry naming none leaves that group unrestricted.
+		if err := ratio_setting.UpdateGroupClientLimitsByJSONString(value); err != nil {
+			common.SysError(common.LogText("failed to update group client limits: %s", err.Error()))
+		}
 		return true
 	}
 

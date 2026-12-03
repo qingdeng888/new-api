@@ -611,23 +611,6 @@ func TokenAuth() func(c *gin.Context) {
 			logger.LogDebug(c, "Client IP %s passed the token IP restrictions check", clientIp)
 		}
 
-		if token.ClientLimitsEnabled {
-			client, allowed := clientdetect.Allowed(clientdetect.ParseList(token.ClientLimits), c.Request.Header)
-			if !allowed {
-				// The user agent is the only way to tell these clients apart, so
-				// record what arrived: a client that changed its headers looks
-				// exactly like a blocked one from the caller's side.
-				userAgent := c.Request.UserAgent()
-				if len(userAgent) > 256 {
-					userAgent = userAgent[:256]
-				}
-				logger.LogDebug(c, "Token client restriction rejected user agent %q (client=%s, allowed=%s)",
-					userAgent, client, token.ClientLimits)
-				abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgAuthTokenClientNotAllowed), types.ErrorCodeAccessDenied)
-				return
-			}
-		}
-
 		userCache, err := model.GetUserCache(token.UserId)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			// A self-deleted account keeps its API keys; they must read as invalid.
@@ -666,6 +649,24 @@ func TokenAuth() func(c *gin.Context) {
 			userGroup = tokenGroup
 		}
 		common.SetContextKey(c, constant.ContextKeyUsingGroup, userGroup)
+
+		// A group can be restricted to some clients; the restriction travels
+		// with the group rather than the key, so every key in the group obeys
+		// it. An unidentified request is refused, because a restriction that
+		// admitted whatever it could not identify would not be one.
+		if allowed, limited := ratio_setting.GetGroupClientLimits(userGroup); limited {
+			client, ok := clientdetect.Allowed(allowed, c.Request.Header)
+			if !ok {
+				userAgent := c.Request.UserAgent()
+				if len(userAgent) > 256 {
+					userAgent = userAgent[:256]
+				}
+				logger.LogDebug(c, "Group client restriction rejected user agent %q (group=%s, client=%s, allowed=%s)",
+					userAgent, userGroup, client, clientdetect.FormatList(allowed))
+				abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgGroupClientNotAllowed), types.ErrorCodeAccessDenied)
+				return
+			}
+		}
 
 		err = SetupContextForToken(c, token, parts...)
 		if err != nil {

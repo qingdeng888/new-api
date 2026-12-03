@@ -22,6 +22,7 @@ import {
   Search,
   X,
   Info,
+  MonitorSmartphone,
   Plus,
   Trash2,
 } from 'lucide-react'
@@ -83,6 +84,7 @@ import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
 
 import { safeJsonParse } from '../utils/json-parser'
+import { GroupClientLimitsDialog } from './group-client-limits-dialog'
 import { GroupSpecialUsableRulesEditor } from './group-special-usable-editor'
 
 export type GroupSettingsSection =
@@ -102,6 +104,7 @@ type GroupRatioVisualEditorProps = {
   autoGroups: string
   maxTokenAutoGroupsField: ReactNode
   groupSpecialUsableGroup: string
+  groupClientLimits: string
   onChange: (field: string, value: string) => void
 }
 
@@ -112,6 +115,8 @@ type GroupPricingRow = {
   topupRatio: string
   selectable: boolean
   description: string
+  /** Comma separated clients this group admits; empty means every client. */
+  clientLimits: string
 }
 
 type RegistryEntry = {
@@ -159,15 +164,18 @@ function parseNestedRatioMap(
 function buildGroupPricingRows(
   groupRatio: string,
   userUsableGroups: string,
-  topupGroupRatio: string
+  topupGroupRatio: string,
+  groupClientLimits: string
 ): GroupPricingRow[] {
   const ratioMap = parseRatioMap(groupRatio)
   const usableMap = parseUsableMap(userUsableGroups)
   const topupMap = parseRatioMap(topupGroupRatio)
+  const clientLimitMap = parseUsableMap(groupClientLimits)
   const names = new Set([
     ...Object.keys(ratioMap),
     ...Object.keys(usableMap),
     ...Object.keys(topupMap),
+    ...Object.keys(clientLimitMap),
   ])
 
   return [...names].map((name) => ({
@@ -177,6 +185,7 @@ function buildGroupPricingRows(
     topupRatio: Object.hasOwn(topupMap, name) ? String(topupMap[name]) : '',
     selectable: Object.hasOwn(usableMap, name),
     description: String(usableMap[name] ?? ''),
+    clientLimits: String(clientLimitMap[name] ?? ''),
   }))
 }
 
@@ -184,6 +193,7 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
   const groupRatio: Record<string, number> = {}
   const userUsableGroups: Record<string, string> = {}
   const topupGroupRatio: Record<string, number> = {}
+  const groupClientLimits: Record<string, string> = {}
 
   for (const row of rows) {
     const name = row.name.trim()
@@ -196,12 +206,17 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
     if (topup !== '' && Number.isFinite(Number(topup))) {
       topupGroupRatio[name] = Number(topup)
     }
+    const clients = row.clientLimits.trim()
+    if (clients !== '') {
+      groupClientLimits[name] = clients
+    }
   }
 
   return {
     GroupRatio: JSON.stringify(groupRatio, null, 2),
     UserUsableGroups: JSON.stringify(userUsableGroups, null, 2),
     TopupGroupRatio: JSON.stringify(topupGroupRatio, null, 2),
+    GroupClientLimits: JSON.stringify(groupClientLimits, null, 2),
   }
 }
 
@@ -211,18 +226,21 @@ function groupPricingSignature(rows: GroupPricingRow[]): string {
     groupRatio: parseRatioMap(serialized.GroupRatio),
     userUsableGroups: parseUsableMap(serialized.UserUsableGroups),
     topupGroupRatio: parseRatioMap(serialized.TopupGroupRatio),
+    groupClientLimits: parseUsableMap(serialized.GroupClientLimits),
   })
 }
 
 function sourceGroupPricingSignature(
   groupRatio: string,
   userUsableGroups: string,
-  topupGroupRatio: string
+  topupGroupRatio: string,
+  groupClientLimits: string
 ): string {
   return JSON.stringify({
     groupRatio: parseRatioMap(groupRatio),
     userUsableGroups: parseUsableMap(userUsableGroups),
     topupGroupRatio: parseRatioMap(topupGroupRatio),
+    groupClientLimits: parseUsableMap(groupClientLimits),
   })
 }
 
@@ -277,6 +295,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
   autoGroups,
   maxTokenAutoGroupsField,
   groupSpecialUsableGroup,
+  groupClientLimits,
   onChange,
 }: GroupRatioVisualEditorProps) {
   const { t, i18n } = useTranslation()
@@ -370,6 +389,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
           groupRatio={groupRatio}
           userUsableGroups={userUsableGroups}
           topupGroupRatio={topupGroupRatio}
+          groupClientLimits={groupClientLimits}
           onChange={onChange}
           onShowDetail={setDetailGroup}
         />
@@ -475,6 +495,7 @@ type GroupPricingTableProps = {
   groupRatio: string
   userUsableGroups: string
   topupGroupRatio: string
+  groupClientLimits: string
   onChange: (field: string, value: string) => void
   onShowDetail: (name: string) => void
 }
@@ -483,20 +504,29 @@ function GroupPricingTable({
   groupRatio,
   userUsableGroups,
   topupGroupRatio,
+  groupClientLimits,
   onChange,
   onShowDetail,
 }: GroupPricingTableProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
+  const [clientDialogRow, setClientDialogRow] =
+    useState<GroupPricingRow | null>(null)
   const [rows, setRows] = useState<GroupPricingRow[]>(() =>
-    buildGroupPricingRows(groupRatio, userUsableGroups, topupGroupRatio)
+    buildGroupPricingRows(
+      groupRatio,
+      userUsableGroups,
+      topupGroupRatio,
+      groupClientLimits
+    )
   )
 
   useEffect(() => {
     const incomingSignature = sourceGroupPricingSignature(
       groupRatio,
       userUsableGroups,
-      topupGroupRatio
+      topupGroupRatio,
+      groupClientLimits
     )
     setRows((currentRows) => {
       if (groupPricingSignature(currentRows) === incomingSignature) {
@@ -505,10 +535,11 @@ function GroupPricingTable({
       return buildGroupPricingRows(
         groupRatio,
         userUsableGroups,
-        topupGroupRatio
+        topupGroupRatio,
+        groupClientLimits
       )
     })
-  }, [groupRatio, userUsableGroups, topupGroupRatio])
+  }, [groupRatio, userUsableGroups, topupGroupRatio, groupClientLimits])
 
   const emitRows = useCallback(
     (nextRows: GroupPricingRow[]) => {
@@ -517,6 +548,10 @@ function GroupPricingTable({
       onChange('GroupRatio', serialized.GroupRatio)
       onChange('UserUsableGroups', serialized.UserUsableGroups)
       onChange('TopupGroupRatio', serialized.TopupGroupRatio)
+      onChange(
+        'group_ratio_setting.group_client_limits',
+        serialized.GroupClientLimits
+      )
     },
     [onChange]
   )
@@ -551,6 +586,7 @@ function GroupPricingTable({
         topupRatio: '',
         selectable: true,
         description: '',
+        clientLimits: '',
       },
       ...rows,
     ])
@@ -749,6 +785,16 @@ function GroupPricingTable({
                     <Button
                       variant='ghost'
                       size='sm'
+                      onClick={() => setClientDialogRow(row)}
+                      disabled={!row.name.trim()}
+                      aria-label={t('Edit client restrictions')}
+                      title={t('Edit client restrictions')}
+                    >
+                      <MonitorSmartphone className='h-4 w-4' />
+                    </Button>
+                    <Button
+                      variant='ghost'
+                      size='sm'
                       onClick={() => onShowDetail(row.name.trim())}
                       disabled={!row.name.trim()}
                       aria-label={t('Details')}
@@ -778,6 +824,20 @@ function GroupPricingTable({
           )}
         </div>
       </CardContent>
+
+      <GroupClientLimitsDialog
+        open={clientDialogRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setClientDialogRow(null)
+        }}
+        groupName={clientDialogRow?.name.trim() || ''}
+        value={clientDialogRow?.clientLimits || ''}
+        onSave={(value) => {
+          if (!clientDialogRow) return
+          updateRow(clientDialogRow._id, 'clientLimits', value)
+          setClientDialogRow(null)
+        }}
+      />
     </Card>
   )
 }

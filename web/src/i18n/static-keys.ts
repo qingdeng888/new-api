@@ -930,7 +930,8 @@ export const STATIC_I18N_KEYS = [
   'Verification method',
   'Admin permissions updated',
   'Provider ID',
-  // Client restriction labels handed to t() from API_KEY_CLIENTS.
+  // Client restriction labels handed to t() from GROUP_CLIENTS.
+  'Codex',
   'Claude Code',
   'DeepSeek Harness',
   'Hermes',

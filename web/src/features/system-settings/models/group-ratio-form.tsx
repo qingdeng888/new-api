@@ -74,6 +74,7 @@ type GroupFormValues = {
   MaxTokenAutoGroups: number
   DefaultUseAutoGroup: boolean
   GroupSpecialUsableGroup: string
+  'group_ratio_setting.group_client_limits': string
 }
 
 type GroupRatioFormProps = {
@@ -225,6 +226,9 @@ export const GroupRatioForm = memo(function GroupRatioForm({
               />
             }
             groupSpecialUsableGroup={values.GroupSpecialUsableGroup ?? ''}
+            groupClientLimits={
+              values['group_ratio_setting.group_client_limits'] ?? ''
+            }
             onChange={(field, value) =>
               handleFieldChange(field as keyof GroupFormValues, value)
             }

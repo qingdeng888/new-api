@@ -146,6 +146,7 @@ const createGroupSchema = (t: Translate) =>
     MaxTokenAutoGroups: positiveIntegerSchema(t('Enter a positive integer')),
     DefaultUseAutoGroup: z.boolean(),
     GroupSpecialUsableGroup: createJsonStringField(t),
+    'group_ratio_setting.group_client_limits': createJsonStringField(t),
   })
 
 type ModelFormValues = z.infer<ReturnType<typeof createModelSchema>>
@@ -254,6 +255,9 @@ export function RatioSettingsCard({
     GroupSpecialUsableGroup: normalizeJsonString(
       groupDefaults.GroupSpecialUsableGroup
     ),
+    'group_ratio_setting.group_client_limits': normalizeJsonString(
+      groupDefaults['group_ratio_setting.group_client_limits']
+    ),
   })
   const modelSchema = useMemo(() => createModelSchema(t), [t])
   const groupSchema = useMemo(() => createGroupSchema(t), [t])
@@ -291,6 +295,9 @@ export function RatioSettingsCard({
       AutoGroups: formatJsonForTextarea(groupDefaults.AutoGroups),
       GroupSpecialUsableGroup: formatJsonForTextarea(
         groupDefaults.GroupSpecialUsableGroup
+      ),
+      'group_ratio_setting.group_client_limits': formatJsonForTextarea(
+        groupDefaults['group_ratio_setting.group_client_limits']
       ),
     },
   })
@@ -344,6 +351,9 @@ export function RatioSettingsCard({
       GroupSpecialUsableGroup: normalizeJsonString(
         groupDefaults.GroupSpecialUsableGroup
       ),
+      'group_ratio_setting.group_client_limits': normalizeJsonString(
+        groupDefaults['group_ratio_setting.group_client_limits']
+      ),
     }
 
     groupForm.reset({
@@ -355,6 +365,9 @@ export function RatioSettingsCard({
       AutoGroups: formatJsonForTextarea(groupDefaults.AutoGroups),
       GroupSpecialUsableGroup: formatJsonForTextarea(
         groupDefaults.GroupSpecialUsableGroup
+      ),
+      'group_ratio_setting.group_client_limits': formatJsonForTextarea(
+        groupDefaults['group_ratio_setting.group_client_limits']
       ),
     })
   }, [groupDefaults, groupForm])
@@ -421,6 +434,9 @@ export function RatioSettingsCard({
         DefaultUseAutoGroup: values.DefaultUseAutoGroup,
         GroupSpecialUsableGroup: normalizeJsonString(
           values.GroupSpecialUsableGroup
+        ),
+        'group_ratio_setting.group_client_limits': normalizeJsonString(
+          values['group_ratio_setting.group_client_limits']
         ),
       }
 
