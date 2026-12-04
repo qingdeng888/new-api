@@ -237,10 +237,12 @@ export interface CheckinStatusResponse {
   /** Quota already awarded in the current check-in day */
   daily_quota_used?: number
   /**
-   * Whether the day's total has been used up. The day resets at 08:00 Beijing
-   * time, which is when the allowance returns.
+   * Whether the day's total has been used up. The allowance returns when the
+   * day window rolls over.
    */
   daily_exhausted?: boolean
+  /** Beijing hour the day window rolls over, 0-23. */
+  reset_hour?: number
   /** Check-in statistics */
   stats: CheckinStats
 }

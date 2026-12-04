@@ -48,6 +48,7 @@ const schema = z.object({
   minQuota: z.coerce.number().int().min(0),
   maxQuota: z.coerce.number().int().min(0),
   dailyQuotaLimit: z.coerce.number().int().min(0),
+  resetHour: z.coerce.number().int().min(0).max(23),
 })
 
 type Values = z.infer<typeof schema>
@@ -60,6 +61,7 @@ export function CheckinSettingsSection({
     minQuota: number
     maxQuota: number
     dailyQuotaLimit: number
+    resetHour: number
   }
 }) {
   const { t } = useTranslation()
@@ -72,6 +74,7 @@ export function CheckinSettingsSection({
       minQuota: defaultValues.minQuota,
       maxQuota: defaultValues.maxQuota,
       dailyQuotaLimit: defaultValues.dailyQuotaLimit,
+      resetHour: defaultValues.resetHour,
     },
   })
 
@@ -106,6 +109,13 @@ export function CheckinSettingsSection({
       updates.push({
         key: 'checkin_setting.daily_quota_limit',
         value: String(values.dailyQuotaLimit),
+      })
+    }
+
+    if (values.resetHour !== defaultValues.resetHour) {
+      updates.push({
+        key: 'usage_window_setting.reset_hour',
+        value: String(values.resetHour),
       })
     }
 
@@ -217,7 +227,33 @@ export function CheckinSettingsSection({
                     </FormControl>
                     <FormDescription>
                       {t(
-                        'Total quota all users may receive from check-in per day. Once it is used up, further check-ins report that the rewards are gone until 08:00 the next day. Leave 0 for no cap.'
+                        'Total quota all users may receive from check-in per day. Once it is used up, further check-ins report that the rewards are gone until the day window rolls over. Leave 0 for no cap.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='resetHour'
+                render={({ field }) => (
+                  <FormItem className='sm:col-span-2'>
+                    <FormLabel>{t('Usage window reset hour')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        type='number'
+                        min={0}
+                        max={23}
+                        step={1}
+                        placeholder='8'
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Beijing hour (0-23) at which the daily, weekly and monthly usage windows roll over. It applies to check-in rewards and to channel token limits, so both reset at the same moment.'
                       )}
                     </FormDescription>
                     <FormMessage />

@@ -363,6 +363,7 @@ export type BillingSettings = {
   'checkin_setting.min_quota': number
   'checkin_setting.max_quota': number
   'checkin_setting.daily_quota_limit': number
+  'usage_window_setting.reset_hour': number
 }
 
 export type OperationsSettings = {

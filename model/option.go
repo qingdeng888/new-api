@@ -256,6 +256,9 @@ func validateOptionValue(key string, value string) error {
 			return fmt.Errorf("%s cannot be negative", key)
 		}
 	}
+	if err := operation_setting.ValidateUsageWindowOption(key, value); err != nil {
+		return err
+	}
 	if err := operation_setting.ValidateQuotaOption(key, value); err != nil {
 		return err
 	}
@@ -785,6 +788,10 @@ func handleConfigUpdate(key, value string) bool {
 	// 特定配置的后处理
 	if configName == "performance_setting" {
 		performance_setting.UpdateAndSync()
+	} else if configName == "usage_window_setting" {
+		// The request path reads the boundary from common, so push the new hour
+		// through as soon as the option is applied.
+		operation_setting.ApplyUsageWindowStartHour()
 	} else if configName == "billing_setting" {
 		InvalidatePricingCache()
 		ratio_setting.InvalidateExposedDataCache()

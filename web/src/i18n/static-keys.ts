@@ -956,9 +956,9 @@ export const STATIC_I18N_KEYS = [
   'Multiplier applied to a fixed price per request',
   // Channel token limit window descriptions, handed to t() through
   // WINDOWS[].descriptionKey so the scanner cannot see them.
-  'Tokens this channel may serve per day, reset daily at 08:00 Beijing time',
-  'Tokens this channel may serve per week, reset Monday at 08:00 Beijing time',
-  'Tokens this channel may serve per month, reset on the 1st at 08:00 Beijing time',
+  'Tokens this channel may serve per day, reset daily at the configured usage window hour',
+  'Tokens this channel may serve per week, reset Monday at the configured usage window hour',
+  'Tokens this channel may serve per month, reset on the 1st at the configured usage window hour',
   // Token window tooltip on a channel card; starts with a placeholder so the
   // scanner cannot pick it up from the call site.
   '{{window}} window: {{used}} of {{limit}} tokens used',

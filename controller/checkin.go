@@ -50,7 +50,10 @@ func GetCheckinStatus(c *gin.Context) {
 			"daily_quota_limit": dailyLimit,
 			"daily_quota_used":  dailyAwarded,
 			"daily_exhausted":   dailyLimit > 0 && dailyAwarded >= int64(dailyLimit),
-			"stats":             stats,
+			// The hour the day rolls over, so the console can name it instead of
+			// promising a fixed time.
+			"reset_hour": common.WindowStartHour(),
+			"stats":      stats,
 		},
 	})
 }

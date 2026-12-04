@@ -50,8 +50,8 @@ func HasCheckedInToday(userId int) (bool, error) {
 
 // CheckinDayAwardedTotal returns the total quota already awarded in the
 // check-in day that holds now, summed in the database so every node sees the
-// same figure. The day opens at 08:00 Beijing time, which is also when the
-// allowance resets.
+// same figure. The day opens at the configured usage window hour, which is also
+// when the allowance resets.
 func CheckinDayAwardedTotal(now time.Time) (int64, error) {
 	start := common.BeijingCheckinWindowStart(now)
 	end := start.AddDate(0, 0, 1)
@@ -102,7 +102,7 @@ func UserCheckin(userId int) (*Checkin, error) {
 		return nil, err
 	}
 	if exhausted {
-		return nil, common.NewMessage("Today's check-in rewards have all been claimed. Please come back tomorrow at 08:00")
+		return nil, common.NewMessage("Today's check-in rewards have all been claimed. Please come back after the next reset")
 	}
 
 	// 计算随机额度奖励
@@ -143,7 +143,7 @@ func userCheckinWithTransaction(checkin *Checkin, userId int, quotaAwarded int) 
 			return common.NewMessage("Check-in failed, please try again later")
 		}
 		if !fits {
-			return common.NewMessage("Today's check-in rewards have all been claimed. Please come back tomorrow at 08:00")
+			return common.NewMessage("Today's check-in rewards have all been claimed. Please come back after the next reset")
 		}
 
 		// 步骤2: 创建签到记录
@@ -185,7 +185,7 @@ func userCheckinWithoutTransaction(checkin *Checkin, userId int, quotaAwarded in
 		return nil, common.NewMessage("Check-in failed, please try again later")
 	}
 	if !fits {
-		return nil, common.NewMessage("Today's check-in rewards have all been claimed. Please come back tomorrow at 08:00")
+		return nil, common.NewMessage("Today's check-in rewards have all been claimed. Please come back after the next reset")
 	}
 
 	// 步骤2: 创建签到记录

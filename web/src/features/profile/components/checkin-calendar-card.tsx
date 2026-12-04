@@ -130,6 +130,10 @@ export function CheckinCalendarCard({
   const dailyQuotaLimit = checkinData?.daily_quota_limit ?? 0
   const dailyQuotaUsed = checkinData?.daily_quota_used ?? 0
   const showDailyQuota = dailyQuotaLimit > 0
+  // The reset boundary is configurable, so the copy names the hour that is
+  // actually in force instead of promising a fixed one.
+  const resetHour = checkinData?.reset_hour ?? 8
+  const resetTime = `${String(resetHour).padStart(2, '0')}:00`
 
   useEffect(() => {
     if (initialLoaded) return
@@ -257,7 +261,8 @@ export function CheckinCalendarCard({
     headerSubtitle = `${t('Today')} +${formatQuotaWithCurrency(todayAward)}`
   } else if (dailyExhausted) {
     headerSubtitle = t(
-      "Today's rewards have all been claimed. Please come back tomorrow at 08:00"
+      "Today's rewards have all been claimed. Please come back tomorrow at {{time}}",
+      { time: resetTime }
     )
   }
 
@@ -403,7 +408,9 @@ export function CheckinCalendarCard({
                     })}
                   </div>
                   <div className='text-muted-foreground mt-0.5 text-[10px] font-medium sm:mt-1 sm:text-xs'>
-                    {dailyExhausted ? t('Claimed today (used up)') : t('Claimed today')}
+                    {dailyExhausted
+                      ? t('Claimed today (used up)')
+                      : t('Claimed today')}
                   </div>
                   <div className='text-muted-foreground/70 mt-0.5 text-[10px] tabular-nums'>
                     {t('of {{limit}}', {

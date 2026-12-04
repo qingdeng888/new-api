@@ -205,6 +205,7 @@ const BILLING_SECTIONS = [
           minQuota: settings['checkin_setting.min_quota'],
           maxQuota: settings['checkin_setting.max_quota'],
           dailyQuotaLimit: settings['checkin_setting.daily_quota_limit'],
+          resetHour: settings['usage_window_setting.reset_hour'],
         }}
       />
     ),

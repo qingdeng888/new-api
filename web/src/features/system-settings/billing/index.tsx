@@ -113,6 +113,7 @@ const defaultBillingSettings: BillingSettings = {
   'checkin_setting.min_quota': 1000,
   'checkin_setting.max_quota': 10000,
   'checkin_setting.daily_quota_limit': 0,
+  'usage_window_setting.reset_hour': 8,
 }
 
 export function BillingSettings() {

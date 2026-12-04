@@ -1,3 +1,4 @@
+import type { UseFormReturn } from 'react-hook-form'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -17,7 +18,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useTranslation } from 'react-i18next'
-import type { UseFormReturn } from 'react-hook-form'
 
 import {
   FormControl,
@@ -31,7 +31,10 @@ import { Input } from '@/components/ui/input'
 
 import type { ChannelFormValues } from '../lib/channel-form'
 
-type TokenLimitWindow = 'token_limit_day' | 'token_limit_week' | 'token_limit_month'
+type TokenLimitWindow =
+  | 'token_limit_day'
+  | 'token_limit_week'
+  | 'token_limit_month'
 
 type ChannelTokenLimitFieldsProps = {
   form: UseFormReturn<ChannelFormValues>
@@ -47,19 +50,19 @@ const WINDOWS: Array<{
     name: 'token_limit_day',
     labelKey: 'Daily token limit',
     descriptionKey:
-      'Tokens this channel may serve per day, reset daily at 08:00 Beijing time',
+      'Tokens this channel may serve per day, reset daily at the configured usage window hour',
   },
   {
     name: 'token_limit_week',
     labelKey: 'Weekly token limit',
     descriptionKey:
-      'Tokens this channel may serve per week, reset Monday at 08:00 Beijing time',
+      'Tokens this channel may serve per week, reset Monday at the configured usage window hour',
   },
   {
     name: 'token_limit_month',
     labelKey: 'Monthly token limit',
     descriptionKey:
-      'Tokens this channel may serve per month, reset on the 1st at 08:00 Beijing time',
+      'Tokens this channel may serve per month, reset on the 1st at the configured usage window hour',
   },
 ]
 
@@ -90,7 +93,9 @@ export function ChannelTokenLimitFields(props: ChannelTokenLimitFieldsProps) {
                   value={field.value ?? 0}
                   onChange={(event) => {
                     const parsed = Number.parseInt(event.target.value, 10)
-                    field.onChange(Number.isFinite(parsed) && parsed > 0 ? parsed : 0)
+                    field.onChange(
+                      Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+                    )
                   }}
                 />
               </FormControl>

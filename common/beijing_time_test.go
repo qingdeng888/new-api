@@ -15,23 +15,23 @@ func TestBeijingWindowStartOpensAtEightAM(t *testing.T) {
 	loc := BeijingLocation()
 
 	atEight := time.Date(2026, 12, 3, 8, 0, 0, 0, loc)
-	assert.Equal(t, atEight, BeijingWindowStart(atEight, WindowStartHour))
+	assert.Equal(t, atEight, BeijingWindowStart(atEight, WindowStartHour()))
 
 	// 07:59 still belongs to yesterday's window.
 	beforeEight := time.Date(2026, 12, 3, 7, 59, 59, 0, loc)
 	assert.Equal(t, time.Date(2026, 12, 2, 8, 0, 0, 0, loc),
-		BeijingWindowStart(beforeEight, WindowStartHour))
+		BeijingWindowStart(beforeEight, WindowStartHour()))
 
 	// Midnight does not open a new window; only 08:00 does.
 	midnight := time.Date(2026, 12, 4, 0, 0, 0, 0, loc)
 	assert.Equal(t, time.Date(2026, 12, 3, 8, 0, 0, 0, loc),
-		BeijingWindowStart(midnight, WindowStartHour))
+		BeijingWindowStart(midnight, WindowStartHour()))
 
 	// The same instants expressed in UTC resolve to the same window, which is
 	// the case that breaks if the window is computed from time.Local.
-	assert.Equal(t, atEight, BeijingWindowStart(atEight.UTC(), WindowStartHour))
+	assert.Equal(t, atEight, BeijingWindowStart(atEight.UTC(), WindowStartHour()))
 	assert.Equal(t, time.Date(2026, 12, 2, 8, 0, 0, 0, loc),
-		BeijingWindowStart(beforeEight.UTC(), WindowStartHour))
+		BeijingWindowStart(beforeEight.UTC(), WindowStartHour()))
 }
 
 // The three windows share one start hour, so they never disagree about which
