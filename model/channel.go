@@ -45,8 +45,9 @@ type Channel struct {
 	Models             string  `json:"models"`
 	Group              string  `json:"group" gorm:"type:varchar(64);default:'default'"`
 	UsedQuota          int64   `json:"used_quota" gorm:"bigint;default:0"`
-	// Token usage limits, counted in tokens and reset on the Beijing calendar
-	// day, week (Monday) and month. A zero limit means the window is unset.
+	// Token usage limits, counted in tokens and reset on the Beijing day, week
+	// (Monday) and month, each opening at 08:00 Beijing time. A zero limit means
+	// the window is unset.
 	// The counters and their window stamps are stored beside the limits so a
 	// restart resumes the same window instead of starting a fresh allowance.
 	TokenLimitDay    int64   `json:"token_limit_day" gorm:"bigint;default:0"`

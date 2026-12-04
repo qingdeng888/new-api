@@ -8,64 +8,70 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A daily window must open at Beijing midnight regardless of the instant's own
-// zone, because a request that arrives at 23:59 Beijing time still belongs to
-// that day.
-func TestBeijingStartOfDayFollowsBeijingCalendar(t *testing.T) {
+// Every usage window opens at 08:00 Beijing time, so an instant before 08:00
+// belongs to the window that opened the previous day. Midnight must not move
+// the window: that is the behaviour this guards.
+func TestBeijingWindowStartOpensAtEightAM(t *testing.T) {
 	loc := BeijingLocation()
 
-	// 2026-12-03 00:00:00 Beijing time.
-	midnight := time.Date(2026, 12, 3, 0, 0, 0, 0, loc)
-	assert.Equal(t, midnight, BeijingStartOfDay(midnight))
+	atEight := time.Date(2026, 12, 3, 8, 0, 0, 0, loc)
+	assert.Equal(t, atEight, BeijingWindowStart(atEight, WindowStartHour))
 
-	// One minute before midnight still belongs to the previous day.
-	beforeMidnight := midnight.Add(-time.Minute)
-	assert.Equal(t, midnight.AddDate(0, 0, -1), BeijingStartOfDay(beforeMidnight))
+	// 07:59 still belongs to yesterday's window.
+	beforeEight := time.Date(2026, 12, 3, 7, 59, 59, 0, loc)
+	assert.Equal(t, time.Date(2026, 12, 2, 8, 0, 0, 0, loc),
+		BeijingWindowStart(beforeEight, WindowStartHour))
 
-	// The same instant expressed in UTC lands on the same Beijing day: this is
+	// Midnight does not open a new window; only 08:00 does.
+	midnight := time.Date(2026, 12, 4, 0, 0, 0, 0, loc)
+	assert.Equal(t, time.Date(2026, 12, 3, 8, 0, 0, 0, loc),
+		BeijingWindowStart(midnight, WindowStartHour))
+
+	// The same instants expressed in UTC resolve to the same window, which is
 	// the case that breaks if the window is computed from time.Local.
-	assert.Equal(t, midnight, BeijingStartOfDay(midnight.UTC()))
-
-	// 2026-12-03 07:59 UTC is 15:59 Beijing, still the 3rd.
-	inUTC := time.Date(2026, 12, 3, 7, 59, 0, 0, time.UTC)
-	assert.Equal(t, midnight, BeijingStartOfDay(inUTC))
-
-	// 2026-12-02 16:00 UTC is 2026-12-03 00:00 Beijing.
-	assert.Equal(t, midnight, BeijingStartOfDay(time.Date(2026, 12, 2, 16, 0, 0, 0, time.UTC)))
+	assert.Equal(t, atEight, BeijingWindowStart(atEight.UTC(), WindowStartHour))
+	assert.Equal(t, time.Date(2026, 12, 2, 8, 0, 0, 0, loc),
+		BeijingWindowStart(beforeEight.UTC(), WindowStartHour))
 }
 
-// A weekly window opens on Monday 00:00 Beijing time, so a Sunday request is
-// still in the week that opened six days earlier.
-func TestBeijingStartOfWeekOpensOnMonday(t *testing.T) {
+// The three windows share one start hour, so they never disagree about which
+// day it is: at 03:00 every window still belongs to the one that opened
+// yesterday at 08:00.
+func TestChannelQuotaWindowsShareTheEightAMBoundary(t *testing.T) {
 	loc := BeijingLocation()
-	monday := time.Date(2026, 11, 30, 0, 0, 0, 0, loc) // Monday
-	require.Equal(t, time.Monday, monday.Weekday())
 
-	assert.Equal(t, monday, BeijingStartOfWeek(monday))
+	// Thursday 2026-12-03, 03:00 — before 08:00, so the day window is Dec 2.
+	beforeEight := time.Date(2026, 12, 3, 3, 0, 0, 0, loc)
+	day, _ := ChannelQuotaWindowStart(ChannelQuotaWindowDay, beforeEight)
+	assert.Equal(t, "2026-12-02", day.Name)
+	assert.Equal(t, time.Date(2026, 12, 2, 8, 0, 0, 0, loc).Unix(), day.Unix)
 
-	sunday := monday.AddDate(0, 0, 6)
-	require.Equal(t, time.Sunday, sunday.Weekday())
-	assert.Equal(t, monday, BeijingStartOfWeek(sunday))
+	week, _ := ChannelQuotaWindowStart(ChannelQuotaWindowWeek, beforeEight)
+	// 2026-12-02 is a Wednesday; its week opened Monday 2026-11-30 at 08:00.
+	assert.Equal(t, "W2026-11-30", week.Name)
+	assert.Equal(t, time.Date(2026, 11, 30, 8, 0, 0, 0, loc).Unix(), week.Unix)
 
-	// The next Monday starts a new week.
-	assert.Equal(t, monday.AddDate(0, 0, 7), BeijingStartOfWeek(monday.AddDate(0, 0, 7)))
+	month, _ := ChannelQuotaWindowStart(ChannelQuotaWindowMonth, beforeEight)
+	assert.Equal(t, "2026-12", month.Name)
+	assert.Equal(t, time.Date(2026, 12, 1, 8, 0, 0, 0, loc).Unix(), month.Unix)
 
-	// A moment late on Sunday is still the same week.
-	assert.Equal(t, monday, BeijingStartOfWeek(sunday.Add(23*time.Hour)))
-}
+	// A Monday 03:00 still belongs to the previous week, because the new one
+	// only opens at 08:00.
+	mondayBeforeEight := time.Date(2026, 12, 7, 3, 0, 0, 0, loc)
+	require.Equal(t, time.Monday, mondayBeforeEight.Weekday())
+	week, _ = ChannelQuotaWindowStart(ChannelQuotaWindowWeek, mondayBeforeEight)
+	assert.Equal(t, "W2026-11-30", week.Name)
 
-// A monthly window opens on the first day of the Beijing month.
-func TestBeijingStartOfMonthOpensOnFirstDay(t *testing.T) {
-	loc := BeijingLocation()
-	first := time.Date(2026, 12, 1, 0, 0, 0, 0, loc)
+	// One hour later the new week opens.
+	week, _ = ChannelQuotaWindowStart(ChannelQuotaWindowWeek, mondayBeforeEight.Add(5*time.Hour))
+	assert.Equal(t, "W2026-12-07", week.Name)
 
-	assert.Equal(t, first, BeijingStartOfMonth(first))
-	assert.Equal(t, first, BeijingStartOfMonth(time.Date(2026, 12, 31, 23, 59, 0, 0, loc)))
-	assert.Equal(t, first, BeijingStartOfMonth(first.UTC()))
-
-	// The last instant of the previous month belongs to that month.
-	previous := time.Date(2026, 11, 30, 23, 59, 59, 0, loc)
-	assert.Equal(t, time.Date(2026, 11, 1, 0, 0, 0, 0, loc), BeijingStartOfMonth(previous))
+	// The first day of a month likewise opens at 08:00, not midnight.
+	firstBeforeEight := time.Date(2027, 1, 1, 3, 0, 0, 0, loc)
+	month, _ = ChannelQuotaWindowStart(ChannelQuotaWindowMonth, firstBeforeEight)
+	assert.Equal(t, "2026-12", month.Name)
+	month, _ = ChannelQuotaWindowStart(ChannelQuotaWindowMonth, firstBeforeEight.Add(5*time.Hour))
+	assert.Equal(t, "2027-01", month.Name)
 }
 
 // A window name is stable within a window and changes when a new one opens, so
@@ -93,26 +99,36 @@ func TestChannelQuotaWindowNamesFitTheirStoredColumns(t *testing.T) {
 }
 
 // A rolling clock is what makes the reset self-healing: the same stored stamp
-// stops matching once the calendar moves on, without a scheduled job.
-func TestChannelQuotaWindowStampsRollOver(t *testing.T) {
-	before := time.Date(2026, 12, 3, 23, 59, 0, 0, BeijingLocation())
+// stops matching once the calendar moves on, without a scheduled job. The roll
+// happens at 08:00, not at midnight.
+func TestChannelQuotaWindowStampsRollOverAtEightAM(t *testing.T) {
+	loc := BeijingLocation()
+	before := time.Date(2026, 12, 3, 7, 59, 0, 0, loc)
 	after := before.Add(2 * time.Minute)
 
 	beforeDay, _ := ChannelQuotaWindowStart(ChannelQuotaWindowDay, before)
 	afterDay, _ := ChannelQuotaWindowStart(ChannelQuotaWindowDay, after)
-	assert.NotEqual(t, beforeDay.Name, afterDay.Name, "a new Beijing day opens a new window")
+	assert.NotEqual(t, beforeDay.Name, afterDay.Name, "08:00 opens a new day window")
 
-	// Crossing a month boundary changes both the day and month windows.
-	endOfMonth := time.Date(2026, 11, 30, 23, 59, 0, 0, BeijingLocation())
-	nextMonth := endOfMonth.Add(2 * time.Minute)
-	beforeMonth, _ := ChannelQuotaWindowStart(ChannelQuotaWindowMonth, endOfMonth)
-	afterMonth, _ := ChannelQuotaWindowStart(ChannelQuotaWindowMonth, nextMonth)
-	assert.NotEqual(t, beforeMonth.Name, afterMonth.Name)
+	// Crossing midnight must NOT roll the day window.
+	lateNight := time.Date(2026, 12, 3, 23, 59, 0, 0, loc)
+	afterMidnight := time.Date(2026, 12, 4, 0, 1, 0, 0, loc)
+	lateNightDay, _ := ChannelQuotaWindowStart(ChannelQuotaWindowDay, lateNight)
+	afterMidnightDay, _ := ChannelQuotaWindowStart(ChannelQuotaWindowDay, afterMidnight)
+	assert.Equal(t, lateNightDay.Name, afterMidnightDay.Name, "midnight must not roll the day window")
 
-	// Two instants in the same day share a stamp.
+	// Two instants inside the same 08:00-to-08:00 day share a stamp.
 	sameDayLater := before.Add(30 * time.Second)
 	stillDay, _ := ChannelQuotaWindowStart(ChannelQuotaWindowDay, sameDayLater)
 	assert.Equal(t, beforeDay.Name, stillDay.Name)
+
+	// The month rolls at 08:00 on the 1st, not at midnight.
+	endOfMonth := time.Date(2027, 1, 1, 7, 59, 0, 0, loc)
+	nextMonth := endOfMonth.Add(2 * time.Minute)
+	beforeMonth, _ := ChannelQuotaWindowStart(ChannelQuotaWindowMonth, endOfMonth)
+	afterMonth, _ := ChannelQuotaWindowStart(ChannelQuotaWindowMonth, nextMonth)
+	assert.Equal(t, "2026-12", beforeMonth.Name)
+	assert.Equal(t, "2027-01", afterMonth.Name)
 }
 
 func TestIsChannelQuotaWindowAcceptsOnlySupportedWindows(t *testing.T) {
@@ -124,9 +140,7 @@ func TestIsChannelQuotaWindowAcceptsOnlySupportedWindows(t *testing.T) {
 	assert.False(t, IsChannelQuotaWindow("DAY"))
 }
 
-// A check-in reward day opens at 08:00 Beijing time, so an award before 08:00
-// belongs to the window that opened the previous day. This is what makes
-// "come back tomorrow at 08:00" true whenever the allowance runs out.
+// Check-in rewards share the quota window boundary, so both reset together.
 func TestBeijingCheckinWindowStartsAtEightAM(t *testing.T) {
 	loc := BeijingLocation()
 
@@ -134,19 +148,19 @@ func TestBeijingCheckinWindowStartsAtEightAM(t *testing.T) {
 	assert.Equal(t, atEight, BeijingCheckinWindowStart(atEight))
 	assert.Equal(t, "2026-12-03", BeijingCheckinWindowName(atEight))
 
-	// 07:59 is still the previous reward day.
 	beforeEight := time.Date(2026, 12, 3, 7, 59, 59, 0, loc)
 	assert.Equal(t, time.Date(2026, 12, 2, 8, 0, 0, 0, loc), BeijingCheckinWindowStart(beforeEight))
 	assert.Equal(t, "2026-12-02", BeijingCheckinWindowName(beforeEight))
 
-	// 23:59 and 00:30 both belong to the day that opened that morning: the
-	// window does not move at midnight, only at 08:00.
 	lateNight := time.Date(2026, 12, 3, 23, 59, 0, 0, loc)
 	assert.Equal(t, "2026-12-03", BeijingCheckinWindowName(lateNight))
 	afterMidnight := time.Date(2026, 12, 4, 0, 30, 0, 0, loc)
 	assert.Equal(t, "2026-12-03", BeijingCheckinWindowName(afterMidnight), "midnight does not open a new reward day")
 
-	// The same instants expressed in UTC resolve to the same reward day.
 	assert.Equal(t, "2026-12-03", BeijingCheckinWindowName(lateNight.UTC()))
 	assert.Equal(t, "2026-12-02", BeijingCheckinWindowName(beforeEight.UTC()))
+
+	// The reward day and the channel day window agree on which day it is.
+	window, _ := ChannelQuotaWindowStart(ChannelQuotaWindowDay, afterMidnight)
+	assert.Equal(t, window.Name, BeijingCheckinWindowName(afterMidnight))
 }

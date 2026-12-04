@@ -46,17 +46,20 @@ const WINDOWS: Array<{
   {
     name: 'token_limit_day',
     labelKey: 'Daily token limit',
-    descriptionKey: 'Tokens this channel may serve per Beijing calendar day',
+    descriptionKey:
+      'Tokens this channel may serve per day, reset daily at 08:00 Beijing time',
   },
   {
     name: 'token_limit_week',
     labelKey: 'Weekly token limit',
-    descriptionKey: 'Tokens this channel may serve per week, reset every Monday',
+    descriptionKey:
+      'Tokens this channel may serve per week, reset Monday at 08:00 Beijing time',
   },
   {
     name: 'token_limit_month',
     labelKey: 'Monthly token limit',
-    descriptionKey: 'Tokens this channel may serve per Beijing calendar month',
+    descriptionKey:
+      'Tokens this channel may serve per month, reset on the 1st at 08:00 Beijing time',
   },
 ]
 

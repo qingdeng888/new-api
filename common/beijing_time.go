@@ -7,9 +7,16 @@ import (
 )
 
 // BeijingTime is the calendar the gateway bills and limits by. The windows a
-// channel quota resets on must follow this zone wherever the process runs, so
-// they are computed from an explicit location instead of time.Local.
+// quota resets on must follow this zone wherever the process runs, so they are
+// computed from an explicit location instead of time.Local.
 const BeijingTimeZone = "Asia/Shanghai"
+
+// WindowStartHour is the Beijing hour every usage window opens at. A day runs
+// 08:00 to 08:00, a week from Monday 08:00, a month from the 1st at 08:00, so a
+// request at 07:00 still belongs to the window that opened yesterday. Channel
+// token limits and check-in rewards share this single value so they reset
+// together, and the console copy that promises "08:00" stays true.
+const WindowStartHour = 8
 
 var (
 	beijingTimeOnce sync.Once
@@ -36,25 +43,17 @@ func NowInBeijing() time.Time {
 	return time.Now().In(BeijingLocation())
 }
 
-// BeijingStartOfDay returns the start of the Beijing calendar day holding t.
-func BeijingStartOfDay(t time.Time) time.Time {
+// BeijingWindowStart returns the most recent instant at hour:00 Beijing time
+// that is not after t. An instant before that hour belongs to the window that
+// opened the previous day, which is what keeps a 08:00 boundary from moving at
+// midnight.
+func BeijingWindowStart(t time.Time, hour int) time.Time {
 	local := t.In(BeijingLocation())
-	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, BeijingLocation())
-}
-
-// BeijingStartOfWeek returns the start of the Beijing calendar week holding t.
-// A week starts on Monday, so a weekly window begins at Monday 00:00 and a
-// Sunday request still belongs to the week that opened six days earlier.
-func BeijingStartOfWeek(t time.Time) time.Time {
-	startOfDay := BeijingStartOfDay(t)
-	offset := (int(startOfDay.Weekday()) + 6) % 7
-	return startOfDay.AddDate(0, 0, -offset)
-}
-
-// BeijingStartOfMonth returns the start of the Beijing calendar month holding t.
-func BeijingStartOfMonth(t time.Time) time.Time {
-	local := t.In(BeijingLocation())
-	return time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, BeijingLocation())
+	start := time.Date(local.Year(), local.Month(), local.Day(), hour, 0, 0, 0, BeijingLocation())
+	if local.Before(start) {
+		return start.AddDate(0, 0, -1)
+	}
+	return start
 }
 
 // WindowStart describes one channel quota window: the instant it opened and a
@@ -68,11 +67,15 @@ type WindowStart struct {
 }
 
 // channelQuotaWindows resolves a window key to the window that opens on or
-// before now, all measured in Beijing time.
+// before now, all measured in Beijing time and all anchored to the same start
+// hour so the three windows never disagree about which day it is.
 func channelQuotaWindows(now time.Time) map[string]WindowStart {
-	day := BeijingStartOfDay(now)
-	week := BeijingStartOfWeek(now)
-	month := BeijingStartOfMonth(now)
+	day := BeijingWindowStart(now, WindowStartHour)
+	// The week and month are the ones holding the day window, so a request at
+	// 03:00 on a Monday still belongs to the week that opened last Monday.
+	weekOffset := (int(day.Weekday()) + 6) % 7
+	week := day.AddDate(0, 0, -weekOffset)
+	month := time.Date(day.Year(), day.Month(), 1, WindowStartHour, 0, 0, 0, BeijingLocation())
 	return map[string]WindowStart{
 		ChannelQuotaWindowDay:   {Name: day.Format("2006-01-02"), Unix: day.Unix()},
 		ChannelQuotaWindowWeek:  {Name: fmt.Sprintf("W%s", week.Format("2006-01-02")), Unix: week.Unix()},
@@ -88,11 +91,12 @@ func ChannelQuotaWindowStart(window string, now time.Time) (WindowStart, bool) {
 }
 
 const (
-	// ChannelQuotaWindowDay resets every Beijing midnight.
+	// ChannelQuotaWindowDay resets every Beijing 08:00.
 	ChannelQuotaWindowDay = "day"
-	// ChannelQuotaWindowWeek resets every Monday 00:00 Beijing time.
+	// ChannelQuotaWindowWeek resets every Monday 08:00 Beijing time.
 	ChannelQuotaWindowWeek = "week"
-	// ChannelQuotaWindowMonth resets on the first day of every Beijing month.
+	// ChannelQuotaWindowMonth resets on the first day of every Beijing month
+	// at 08:00.
 	ChannelQuotaWindowMonth = "month"
 )
 
@@ -110,22 +114,11 @@ func AllChannelQuotaWindows() []string {
 	return []string{ChannelQuotaWindowDay, ChannelQuotaWindowWeek, ChannelQuotaWindowMonth}
 }
 
-// CheckinDailyWindowStartHour is the Beijing hour a check-in reward day opens
-// and closes. Rewards granted before 08:00 belong to the previous day, which
-// keeps "come back tomorrow at 08:00" true whenever the allowance runs out.
-const CheckinDailyWindowStartHour = 8
-
 // BeijingCheckinWindowStart returns the start of the check-in reward day that
-// holds t. A reward day runs from 08:00 Beijing time to 08:00 the next day, so
-// an instant before 08:00 belongs to the window that opened the previous day.
+// holds t. It shares the quota window boundary, so check-in rewards and channel
+// limits reset at the same instant.
 func BeijingCheckinWindowStart(t time.Time) time.Time {
-	local := t.In(BeijingLocation())
-	startOfDay := time.Date(local.Year(), local.Month(), local.Day(),
-		CheckinDailyWindowStartHour, 0, 0, 0, BeijingLocation())
-	if local.Before(startOfDay) {
-		return startOfDay.AddDate(0, 0, -1)
-	}
-	return startOfDay
+	return BeijingWindowStart(t, WindowStartHour)
 }
 
 // BeijingCheckinWindowName renders the reward day holding t as the date it

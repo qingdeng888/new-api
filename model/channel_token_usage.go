@@ -9,11 +9,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// Channel token limits are counted in tokens over the Beijing calendar day,
-// week and month. Both the counter and the window it belongs to are stored, so
-// a request that lands in a later window resets the counter on the spot: no
-// scheduled job has to run at midnight, and a restart resumes the window that
-// is in progress rather than handing out a fresh allowance.
+// Channel token limits are counted in tokens over the Beijing day, week and
+// month, all of which open at 08:00 Beijing time. Both the counter and the
+// window it belongs to are stored, so a request that lands in a later window
+// resets the counter on the spot: no scheduled job has to run at the boundary,
+// and a restart resumes the window that is in progress rather than handing out
+// a fresh allowance.
 //
 // The counter is also kept in memory. Selection asks whether a channel is over
 // its limit on every request, which must not read the database, so the mirror
